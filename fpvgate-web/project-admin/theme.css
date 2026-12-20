@@ -1,0 +1,8 @@
+.admin-page { --background:#10141c; --panel:#191f2b; --panel-alt:#151b25; --line:#364153; --accent:#9dd6ff; }
+.project-nav { margin-top:1.2rem; }
+.project-nav [aria-current] { border-color:#9dd6ff; color:#9dd6ff; }
+.admin-heading h1 { font-size:clamp(2rem,5vw,3.8rem); margin:.7rem 0 0; }
+.admin-heading > p { color:#b9c9de; margin-top:.4rem; }
+.admin-page .primary { background:#9dd6ff; color:#10141c; }
+.admin-page .primary:hover:enabled { background:#c9e8ff; }
+.admin-page :is(.card,.admin-firmware) { border-color:#364153; background:#191f2b; }

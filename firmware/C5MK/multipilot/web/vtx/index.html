@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<!-- VTX check: which channel a quad's video transmitter is on, whether it's on
+     the right frequency, and its power compared with a known 25 mW reference.
+     A C5MK receiver on USB; the work happens in the page (vtxscan.js).
+     Published at https://c5mk.fpvgate.xyz/vtx/. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111317">
+<title>FPV VTX channel and power check | FPVGate C5MK</title>
+<meta name="description" content="Find which 5.8 GHz channel a quad's video transmitter is on, check its centre frequency and compare its power against a reference, in your browser.">
+<link rel="canonical" href="https://c5mk.fpvgate.xyz/vtx/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="FPVGate C5MK">
+<meta property="og:title" content="FPV VTX channel and power check | FPVGate C5MK">
+<meta property="og:description" content="Find which 5.8 GHz channel a quad's video transmitter is on, check its centre frequency and compare its power against a reference, in your browser.">
+<meta property="og:url" content="https://c5mk.fpvgate.xyz/vtx/">
+<meta property="og:image" content="https://c5mk.fpvgate.xyz/assets/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://c5mk.fpvgate.xyz/assets/social-preview.png">
+<link rel="icon" href="../assets/fpvgate-logo.png" type="image/png">
+<style>
+  :root {
+    --bg: #111317; --panel: #191c21; --panel2: #1f232a; --line: #2a2f37; --line2: #353b45;
+    --text: #eef0f3; --soft: #bfc5ce; --muted: #8a919c; --accent: #3987e5; --accent-dim: #1d3a5c;
+    --ok: #3dbb7c; --warn: #d9a33a; --bad: #e05d5d;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--accent); }
+  button { font: inherit; color: var(--text); cursor: pointer; border: 1px solid var(--line2); background: var(--panel2); border-radius: 12px; padding: 10px 16px; min-height: 48px; }
+  button:active:not(:disabled) { transform: scale(.98); }
+  button:disabled { opacity: .45; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+  button.big { width: 100%; font-size: 19px; min-height: 60px; border-radius: 16px; }
+  header { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 10px; padding: 10px 16px;
+    padding-top: max(10px, env(safe-area-inset-top)); background: rgba(17,19,23,.94); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+  header .title { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  header .title small { font-weight: 500; color: var(--muted); margin-left: 6px; }
+  header .spacer { flex: 1; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #555c66; flex: none; }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 0 3px rgba(61,187,124,.18); }
+  .dot.busy { background: var(--warn); }
+  #connText { color: var(--muted); font-size: 14px; white-space: nowrap; }
+  main { max-width: 640px; margin: 0 auto; padding: 16px 16px calc(28px + env(safe-area-inset-bottom)); display: grid; gap: 16px; }
+  main > *, .card { min-width: 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+  h1 { font-size: 28px; margin: 4px 0 6px; line-height: 1.15; }
+  h2 { font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
+  p { margin: 0; color: var(--soft); }
+  .muted { color: var(--muted); font-size: 14px; }
+  .notice { border-radius: 12px; padding: 12px 14px; font-size: 15px; background: #2a2316; border: 1px solid #5a4823; color: #f1d9a3; }
+  .notice.err { background: #2c1717; border-color: #6a2a2a; color: #f4b9b9; }
+  .notice:empty { display: none; }
+  [hidden] { display: none !important; }
+  @media (max-width: 440px) { header .title small { display: none; } }
+
+  footer { text-align: center; color: var(--muted); font-size: 13px; padding: 4px 16px 24px; }
+  footer a { color: var(--soft); }
+</style>
+<link rel="stylesheet" href="../brand.css">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "WebApplication",
+ "name": "C5MK VTX check",
+ "url": "https://c5mk.fpvgate.xyz/vtx/",
+ "description": "Find a quad's 5.8 GHz video channel, check its centre frequency and compare its power against a reference, in the browser with an ESP32-C5 receiver.",
+ "applicationCategory": "SportsApplication",
+ "operatingSystem": "Chrome or Edge on a computer, Chrome on Android",
+ "browserRequirements": "Web Serial or WebUSB",
+ "offers": {
+  "@type": "Offer",
+  "price": "0",
+  "priceCurrency": "USD"
+ },
+ "isPartOf": {
+  "@type": "WebSite",
+  "name": "FPVGate C5MK",
+  "url": "https://c5mk.fpvgate.xyz/"
+ }
+}
+</script>
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "FAQPage",
+ "mainEntity": [
+  {
+   "@type": "Question",
+   "name": "Is this a calibrated power meter?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "No. The comparison is relative: it tells you whether a VTX is stronger or weaker than your reference at the same distance, not its output in milliwatts."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "What hardware do I need?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "An ESP32-C5 board with a 5 GHz antenna running the free C5MK firmware, which you can flash from the C5 flasher, and a USB data cable."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Can the same receiver time laps?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Yes. Use the browser lap timer for 1–4 pilots, or plug it into RotorHazard for up to eight."
+   }
+  }
+ ]
+}
+</script>
+</head>
+<body>
+<header>
+  <img class="brand-logo" src="../assets/fpvgate-logo.png" alt="FPVGate" width="28" height="28">
+  <span class="title">VTX Check<small>FPVGate C5MK</small></span>
+  <span class="spacer"></span>
+  <span class="dot" id="dot"></span><span id="connText">Not connected</span>
+</header>
+
+<main>
+  <div class="notice" id="notice"></div>
+
+  <section class="card" id="cardConnect">
+    <h1>Which channel is my quad on?</h1>
+    <p>Plug in a C5MK receiver, power up the quad nearby, and this page finds its video channel, checks it's on the right
+      frequency, and compares its power with a 25 mW reference.</p>
+    <button class="primary big" id="btnConnect" style="margin-top:16px">Connect receiver</button>
+    <div class="notice err" id="noUsb" hidden style="margin-top:12px"></div>
+  </section>
+
+  <section id="vtxPanel" hidden></section>
+
+  <section class="about" id="aboutVtx">
+    <h2>Find your VTX channel and check its power</h2>
+    <p>Not sure which channel a quad's video transmitter is on? Power the quad up near a C5MK receiver and this page scans the 5.8&nbsp;GHz bands, names the channel, shows how far the VTX sits from the channel's centre frequency, and compares its signal with a reference you saved earlier.</p>
+    <ul>
+      <li>Scans Raceband, Fatshark and Boscam A, B and E channels from 5180 to 5917&nbsp;MHz</li>
+      <li>Flags a transmitter that's off its channel's centre frequency</li>
+      <li>Compares power against a saved reference, such as a known 25&nbsp;mW VTX</li>
+      <li>Runs in Chrome or Edge on a computer, or Chrome on Android, with nothing to install</li>
+    </ul>
+    <h2>Questions</h2>
+    <details>
+      <summary>Is this a calibrated power meter?</summary>
+      <p>No. The comparison is relative: it tells you whether a VTX is stronger or weaker than your reference at the same distance, not its output in milliwatts.</p>
+    </details>
+    <details>
+      <summary>What hardware do I need?</summary>
+      <p>An ESP32-C5 board with a 5&nbsp;GHz antenna running the free C5MK firmware, which you can flash from the <a href="https://fpvgate.xyz/c5.html#flasher" target="_blank" rel="noopener">C5 flasher</a>, and a USB data cable.</p>
+    </details>
+    <details>
+      <summary>Can the same receiver time laps?</summary>
+      <p>Yes. Use the <a href="../timer/">browser lap timer</a> for 1–4 pilots, or <a href="../rotorhazard/">plug it into RotorHazard</a> for up to eight.</p>
+    </details>
+  </section>
+
+</main>
+
+<footer>
+  <a href="../">Live signal view</a> · <a href="../timer/">Lap timer</a> · <a href="../rotorhazard/">RotorHazard</a> · <a href="https://fpvgate.xyz" target="_blank" rel="noopener">fpvgate.xyz</a>
+</footer>
+
+<script type="module">
+import { C5Link, whyNoTransport } from "../c5mk-link.js";
+import { mountVtxCheck } from "../vtxpanel.js";
+
+const $ = id => document.getElementById(id);
+const link = new C5Link();
+mountVtxCheck($("vtxPanel"), link);
+
+function notice(text, err) {
+  $("notice").textContent = text || "";
+  $("notice").className = "notice" + (err ? " err" : "");
+}
+
+link.addEventListener("state", e => {
+  const { connected, text } = e.detail;
+  $("dot").className = "dot" + (connected ? " ok" : /Connecting/.test(text) ? " busy" : "");
+  $("connText").textContent = connected ? "Connected" : /Connecting/.test(text) ? "Connecting…" : "Not connected";
+  $("cardConnect").hidden = $("aboutVtx").hidden = connected;
+  $("vtxPanel").hidden = !connected;
+  if (connected) { notice(""); link.send("scan on"); }
+  else if (!/Connecting|Not connected/.test(text)) notice(text, true);
+});
+$("btnConnect").onclick = () => link.connect();
+
+if (!link.kind) {
+  $("noUsb").textContent = whyNoTransport();
+  $("noUsb").hidden = false;
+  $("btnConnect").disabled = true;
+} else {
+  link.watch();
+  link.autoConnect();
+}
+</script>
+</body>
+</html>

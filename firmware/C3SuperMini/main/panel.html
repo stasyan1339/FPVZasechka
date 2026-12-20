@@ -1,0 +1,1233 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FPVZasechka · C3</title>
+<style>
+:root{color-scheme:dark;font:15px system-ui,sans-serif;--bg:#101820;--panel:#19252e;--line:#344650;--muted:#aabdc8;--accent:#50ddbf;--text:#eff7fa}
+*{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text)}
+.wrap{width:min(1120px,100%);margin:auto;padding:0 18px 22px}
+header{background:#152029;border-bottom:1px solid var(--line)}
+.top{min-height:64px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:0}
+.brand{font-size:23px;font-weight:800;letter-spacing:-.7px}.brand span{color:var(--accent)}
+nav,.row,.controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+nav{margin:17px 0}.row{justify-content:space-between}
+h1,h2,h3,p{margin:0}h1{font-size:23px}h2{font-size:17px}p{line-height:1.55}.muted{color:var(--muted)}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:17px;margin:12px 0}
+.sub{background:#142029;border-radius:8px;padding:12px}
+button,select,input,textarea{font:inherit;color:var(--text);background:#111c24;border:1px solid #45606b;border-radius:7px;padding:8px 11px;min-width:0}
+button{cursor:pointer}button:hover:enabled,button:focus-visible,select:focus-visible,input:focus-visible{border-color:var(--accent)}
+button.active,.primary{background:var(--accent);border-color:var(--accent);color:#082825;font-weight:700}
+:disabled{opacity:.48;cursor:default}
+input[type=range],input[type=checkbox]{accent-color:var(--accent)}input[type=range]{width:100%;padding:0}
+.form{display:flex;align-items:end;gap:12px;flex-wrap:wrap}.form label{display:grid;gap:5px;font-size:13px;color:var(--muted)}
+.form input:not([type=checkbox]){width:125px}.form select{max-width:100%}
+.status{color:#ffcb78;font-size:13px;text-align:right}.status.good{color:var(--accent)}
+.flash{color:#ffcb78;min-height:22px;padding-top:6px}.ok{color:var(--accent)}
+.pilots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px}
+.pilot{min-width:0;border-left:3px solid var(--pilot);border-radius:7px;background:#111c24;padding:10px;display:grid;gap:8px}
+.pilot.selected{outline:1px solid var(--pilot)}
+.pilot select,.pilot input[type=text]{width:100%;font-size:13px}.pilot label{display:grid;gap:4px;color:var(--muted);font-size:12px;min-width:0}
+.pilot .check{display:flex;align-items:center;gap:4px}.signal{font-variant-numeric:tabular-nums;color:var(--pilot);white-space:nowrap}
+.select-pilot{padding:5px 8px}.number{font-variant-numeric:tabular-nums}
+.selected-settings{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:12px}
+.selected-settings label{display:grid;gap:5px}.selected-settings input[type=number]{width:74px;padding:4px 7px}
+canvas{display:block;width:100%;height:265px;margin-top:12px;border-radius:7px;background:#101b22;touch-action:pan-y}
+.legend{font-size:12px;display:flex;flex-wrap:wrap;gap:5px 13px;margin:8px 0;color:var(--muted)}.legend span{overflow-wrap:anywhere}
+.cal{display:grid;gap:8px;margin-top:12px}
+.timer{font-size:clamp(44px,9vw,95px);font-weight:750;line-height:1;letter-spacing:-.06em;font-variant-numeric:tabular-nums;margin:12px 0}
+.table{overflow-x:auto;margin-top:12px}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line)}th{font-size:12px;color:var(--muted)}td{overflow-wrap:anywhere}
+.history-edit{display:grid;gap:10px;margin-top:12px}.history-edit label{display:grid;gap:4px}.history-edit textarea{resize:vertical}
+.history-notes{margin-top:8px;white-space:pre-wrap}#raceTitle,.history-notes{overflow-wrap:anywhere}.history-delete{color:#ffaaa3}
+.device-info{max-width:60%;text-align:right}
+.versions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:2px 12px;color:var(--muted);font-size:12px}
+.versions span{overflow-wrap:anywhere}
+[hidden]{display:none!important}
+@media(max-width:850px){.pilots{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:470px){.wrap{padding-inline:10px}.box{padding:11px}.pilot{padding:7px}.pilot .row{gap:4px}canvas{height:220px}}
+.holeshot{display:flex;align-items:center;gap:6px;align-self:center}.holeshot input{width:auto;margin:0}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap top">
+    <div class="brand">FPV<span>Zasechka</span> <small>C3</small></div>
+    <div class="device-info">
+      <div class="status" id="link">Подключение к C3…</div>
+      <div class="versions" aria-label="Версии прошивок">
+        <span id="c3Version">C3 · —</span>
+        <span id="c5Version">C5 · —</span>
+      </div>
+      <div class="versions" aria-label="Температура чипов" title="Показания встроенных датчиков ESP32">
+        <span id="c3Temp">C3 · — °C</span>
+        <span id="c5Temp">C5 · — °C</span>
+      </div>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <nav aria-label="Разделы">
+    <button class="active" data-page="race">Заезд</button>
+    <button data-page="calibration">Калибровка</button>
+    <button data-page="history">История</button>
+    <button data-page="wifi">Wi-Fi</button>
+  </nav>
+  <p class="flash" id="notice" role="status"></p>
+
+  <section id="race">
+    <div class="box">
+      <div class="row"><h1>Заезд</h1><button id="sound" aria-pressed="false">Включить звук</button></div>
+      <div class="timer" id="time">1:30</div>
+      <p class="muted" id="raceStatus">Ожидание старта</p>
+      <div class="controls" style="margin-top:12px"><button class="primary" id="start" disabled>Старт</button><button id="stop" disabled>Стоп</button><button id="showResult" hidden>Открыть результат</button></div>
+      <div class="table"><table><thead><tr><th>Пилот</th><th>Круги</th><th id="liveHoleshot">Holeshot</th><th>Последний</th><th>Лучший</th></tr></thead><tbody id="liveResults"></tbody></table></div>
+    </div>
+    <div class="box">
+      <h2>Параметры заезда</h2>
+      <div class="form" style="margin-top:12px">
+        <label>Формат гонки<select id="formatMode"><option value="1">Больше кругов за время</option><option value="2">Лучший круг за N кругов</option><option value="3">Сумма времени N кругов</option><option value="4">Лучший круг за время</option></select></label>
+        <label><span id="durationLabel">Длительность, м:с</span><input id="duration" type="text" inputmode="text" placeholder="1:30" maxlength="5"></label>
+        <label>Мин. круг, с<input id="minimum" type="number" min=".1" max="3600" step=".1"></label>
+        <label id="limitField" hidden>Количество кругов<input id="limit" type="number" min="1" max="128" step="1"></label>
+        <label class="holeshot"><input id="gateStart" type="checkbox" title="Включено: время от старта до первых ворот показывается отдельно. Первый круг начинается у первых ворот в обоих режимах."> Учитывать holeshot</label>
+        <button id="saveRace">Сохранить</button>
+      </div>
+      <p class="muted" style="margin-top:8px">Лимит 0 — по времени, до 128 кругов на пилота. Момент прохода фиксируется по пику RSSI.</p>
+    </div>
+  </section>
+
+  <section id="calibration" hidden>
+    <div class="box">
+      <div class="row"><h1>Калибровка пилотов</h1><button class="primary" id="savePilots">Сохранить настройки</button></div>
+      <div class="form" style="margin-top:12px">
+        <label>Диапазон<select id="band"></select></label>
+        <button id="fill">Заполнить каналы</button>
+        <label>Усиление C5 <input id="gain" type="number" min="0" max="89" step="1"></label>
+      </div>
+      <details class="sub" id="autoChannels">
+        <summary>Автопоиск каналов</summary>
+        <p class="muted">Включи видеопередатчики пилотов. C5 покажет сильные сигналы. Сверь каналы перед добавлением.</p>
+        <div class="controls">
+          <label>Сколько пилотов <input id="scanCount" type="number" min="1" max="8" value="2" step="1" required></label>
+          <button type="button" id="scanStart">Сканировать каналы</button>
+        </div>
+        <p id="scanStatus" class="muted" role="status"></p>
+        <div id="scanResults" hidden>
+          <div class="table"><table><thead><tr><th>Выбрать</th><th>Канал</th><th>RSSI</th><th>Пик</th></tr></thead><tbody id="scanRows"></tbody></table></div>
+          <button type="button" id="applyScan" class="primary" disabled>Добавить пилотов</button>
+        </div>
+      </details>
+      <div class="pilots" id="pilots"></div>
+      <div class="row" style="margin-top:16px"><h2>RSSI · <span id="focusName">Пилот 1</span></h2>
+        <div class="controls"><select id="window" aria-label="Интервал графика"><option value="15">15 с</option><option value="30" selected>30 с</option><option value="60">60 с</option></select><button id="freeze" aria-pressed="false">Пауза</button></div>
+      </div>
+      <canvas id="chart" role="img" aria-label="График RSSI пилотов"></canvas>
+      <div id="legend" class="legend"></div>
+      <div class="sub selected-settings">
+        <label>Вход (Enter)<input id="enterNum" type="number" min="1" max="255" step="1"><input aria-label="Порог входа" id="enter" type="range" min="1" max="255"></label>
+        <label>Выход (Exit)<input id="exitNum" type="number" min="0" max="254" step="1"><input aria-label="Порог выхода" id="exit" type="range" min="0" max="254"></label>
+      </div>
+      <div class="sub cal">
+        <h2>Автокалибровка</h2>
+        <p id="calStatus" class="muted">Уберите выбранный дрон от ворот, затем измерьте фон.</p>
+        <div class="controls"><button id="ambient">Измерить фон</button><button id="fly" hidden>Начать пролёты</button><button id="finish" hidden>Рассчитать пороги</button><button id="apply" hidden>Применить пороги</button><button id="cancel" hidden>Отмена</button></div>
+      </div>
+    </div>
+  </section>
+
+
+  <section id="history" hidden>
+    <div class="box">
+      <div class="row"><h1>История заездов</h1><div class="controls"><button id="reload">Обновить</button><button id="clearHistory" class="history-delete" disabled>Очистить историю</button></div></div>
+      <div class="table"><table><thead><tr><th>Заезд</th><th>Дата</th><th>Время</th></tr></thead><tbody id="historyList"></tbody></table></div>
+    </div>
+    <div class="box" id="result" hidden>
+      <div class="row">
+        <h2 id="raceTitle"></h2>
+        <div class="controls">
+          <button id="editLaps">Отобрать круги</button>
+          <button id="editResult">Изменить</button>
+          <button id="csv">Скачать CSV</button>
+          <button id="deleteResult" class="history-delete">Удалить</button>
+        </div>
+      </div>
+      <p class="muted" id="raceInfo"></p>
+      <div class="table" id="rankings" hidden><table><thead><tr><th>Место</th><th>Пилот</th><th>Круги</th><th>Зачёт</th></tr></thead><tbody id="rankRows"></tbody></table></div>
+      <p class="history-notes" id="raceNotes" hidden></p>
+      <form class="sub history-edit" id="historyEdit" hidden>
+        <label>Название заезда<input id="raceNameInput" type="text" maxlength="96" placeholder="Например, Финал"></label>
+        <label>Заметка<textarea id="raceNotesInput" rows="3" maxlength="256"></textarea></label>
+        <div class="controls"><button type="submit" class="primary">Сохранить</button><button type="button" id="cancelEdit">Отмена</button></div>
+      </form>
+      <form class="sub history-edit" id="lapEdit" hidden>
+        <p class="muted">Сними галочки с лишних кругов. Время оставшихся кругов сохранится.</p>
+        <div class="table"><table><thead><tr><th>В зачёт</th><th>Пилот</th><th>Круг</th><th>Время</th></tr></thead><tbody id="lapEditRows"></tbody></table></div>
+        <div class="controls"><button type="submit" class="primary">Сохранить круги</button><button type="button" id="cancelLapEdit">Отмена</button></div>
+      </form>
+      <details class="sub" id="judgePanel">
+        <summary>Судейская правка по RSSI</summary>
+        <p id="judgeInfo" class="muted"></p>
+        <div id="judgeControls" hidden>
+          <div class="controls"><label>Пилот <select id="judgePilot"></select></label></div>
+          <canvas id="judgeChart" role="img" aria-label="Сохранённый сигнал RSSI и отметки кругов"></canvas>
+          <p class="muted">Выбери пик на графике или укажи время от старта. Удаление отметки круга объединяет соседние круги. Удаление холшота сохраняет время кругов.</p>
+          <div class="controls">
+            <label>Пролёт от старта, с <input id="judgeTime" type="number" step="0.001" min="0"></label>
+            <button type="button" id="judgeAdd">Добавить пролёт</button>
+            <label>Отметка <select id="judgeLap"></select></label>
+            <button type="button" id="judgeRemove">Удалить пролёт</button>
+          </div>
+        </div>
+      </details>
+      <canvas id="lapChart" role="img" aria-label="Время кругов по пилотам"></canvas>
+      <div class="table"><table><thead><tr><th>Пилот</th><th>Круг</th><th>Время</th></tr></thead><tbody id="lapList"></tbody></table></div>
+    </div>
+  </section>
+  <section id="wifi" class="box" hidden>
+    <h2>Сеть Wi-Fi</h2>
+    <p class="muted">После сохранения C3 перезапустится. Подключись к сети с новыми настройками и снова открой 192.168.4.1.</p>
+    <form id="wifiForm">
+      <div class="controls">
+        <label>Имя сети (SSID) <input id="wifiName" maxlength="32" required></label>
+        <label>Новый пароль <input id="wifiPassword" type="password" minlength="8" maxlength="63" autocomplete="new-password"></label>
+      </div>
+      <p class="muted">Имя сети — до 32 байт. Пароль — от 8 до 63 латинских букв, цифр или знаков. Оставь пароль пустым, чтобы сохранить текущий.</p>
+      <button id="saveWifi" class="primary" type="submit" disabled>Сохранить и перезапустить</button>
+    </form>
+  </section>
+</main>
+<script>
+"use strict";
+// Band IDs are part of the stored pilot settings.
+const raceband = [5658,5695,5732,5769,5806,5843,5880,5917];
+const lowband = [5362,5399,5436,5473,5510,5547,5584,5621];
+const bands = new Map([
+  [0, ["Raceband","R",raceband]],
+  [1, ["Boscam A","A",[5865,5845,5825,5805,5785,5765,5745,5725]]],
+  [2, ["Boscam B","B",[5733,5752,5771,5790,5809,5828,5847,5866]]],
+  [3, ["Boscam E","E",[5705,5685,5665,5645,5885,5905]]],
+  [4, ["Fat Shark","F",[5740,5760,5780,5800,5820,5840,5860,5880]]],
+  [5, ["Lowband","L",lowband]],
+  [14, ["HDZero (Raceband)","R",raceband]],
+  [22, ["HDZero (Lowband)","L",lowband]],
+  [15, ["HDZero (E)","E",[5707]]],
+  [16, ["HDZero (F)","F",[5740,5760,0,5800,0,0,0,0]]],
+]);
+const colors = ["#ff6b6b","#f7b32b","#06d6a0","#4cc9f0","#a78bfa","#f78c6b","#7bd389","#f472b6"];
+const $ = id => document.getElementById(id);
+let config, live, previous, currentResult, activeTab = "race", focus = 0;
+let dirty = false, inCommand = false, revision = 0, audio = null, soundOn = false;
+let frozenAt = null, chartGeometry, drag = null;
+const trace = [], cards = [];
+const errors = {
+  "invalid-scan":"Список каналов для сканирования некорректен.",
+  "invalid-lap":"Эту отметку нельзя изменить. Проверь время, номер круга и стартовую отметку пилота.",
+  "invalid-wifi":"Укажи имя сети до 32 байт и пароль из 8–63 печатных ASCII-символов.",
+  "busy":"Идёт заезд, калибровка или запись результата.",
+  "receiver":"C5 ещё не передаёт данные. Проверьте подключение и каналы.",
+  "no-pilots":"Выберите канал и включите участие пилота.",
+  "invalid-settings":"Проверьте параметры, пороги и повторяющиеся частоты.",
+  "lap-conflict":"Круги уже изменены. Открой отбор заново.",
+  "lap-selection":"Чтобы изменить отметки RSSI, сначала верни все круги этого пилота в зачёт.",
+  "history-length":"Сократите название или заметку.",
+  "race":"Заезд больше не найден в памяти.",
+  "flash":"Ошибка записи во флеш-память."
+};
+
+function show(message, success = false) {
+  $("notice").textContent = message;
+  $("notice").classList.toggle("ok", success);
+}
+async function request(path, data) {
+  const options = data === undefined ? {cache:"no-store"} : {
+    method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(data)
+  };
+  const response = await fetch("/api/" + path, options);
+  if (!response.ok) {
+    const message = (await response.text()).trim();
+    throw new Error(errors[message] || message || response.status);
+  }
+  return response.json();
+}
+async function command(work) {
+  if (inCommand) return;
+  inCommand = true;
+  revision++;
+  show("");
+  try { await work(); }
+  catch (error) { show(error.message); }
+  finally { inCommand = false; if (live) renderLive(); }
+}
+function buttonPage(name, load = true) {
+  activeTab = name;
+  for (const id of ["race","calibration","history","wifi"]) $(id).hidden = id !== name;
+  document.querySelectorAll("nav button").forEach(button => {
+    button.classList.toggle("active", button.dataset.page === name);
+    if (button.dataset.page === name) button.setAttribute("aria-current","page");
+    else button.removeAttribute("aria-current");
+  });
+  if (name === "calibration") drawSignal();
+  if (name === "wifi" && load) {
+    request("wifi").then(settings => {
+      $("wifiName").value = settings.ssid;
+      $("saveWifi").disabled = false;
+    }).catch(error => show(error.message));
+  }
+  if (name === "history") {
+    drawLaps();
+    if (load) command(loadHistory);
+  }
+}
+document.querySelectorAll("nav button").forEach(button => button.onclick = () => buttonPage(button.dataset.page));
+function label(i) {
+  return config.pilots[i].name.trim() || "Пилот " + (i + 1);
+}
+function addOption(parent, value, text) {
+  parent.add(new Option(text, value));
+}
+bands.forEach((band, i) => addOption($("band"), i, band[0]));
+function buildCards() {
+  for (let i = 0; i < 8; i++) {
+    const card = document.createElement("article");
+    card.className = "pilot";
+    card.style.setProperty("--pilot", colors[i]);
+    card.innerHTML = '<div class="row"><button class="select-pilot" type="button"></button><span class="signal">—</span></div>' +
+      '<label>Фамилия и имя<input type="text" maxlength="40" placeholder="Пилот ' + (i + 1) + '"></label>' +
+      '<label>Канал<select></select></label><label class="check"><input type="checkbox"> В заезде</label>';
+    const [name, racer] = card.querySelectorAll("input");
+    const select = card.querySelector("select");
+    const button = card.querySelector("button");
+    button.textContent = "Пилот " + (i + 1);
+    addOption(select, 0, "Выкл.");
+    bands.forEach(([title, prefix, channels], bandIndex) => {
+      const group = document.createElement("optgroup");
+      group.label = title;
+      channels.forEach((freq, index) => {
+        if (freq) group.append(new Option(prefix + (index + 1) + " · " + freq + " МГц", bandIndex + ":" + freq));
+      });
+      select.append(group);
+    });
+    select.onchange = () => {
+      const pilot = config.pilots[i];
+      const [bandIndex, frequency = 0] = select.value.split(":").map(Number);
+      pilot.freq = frequency;
+      pilot.band = bandIndex;
+      setFrequency(i, pilot);
+      markDirty();
+      refreshFocus();
+    };
+    name.oninput = () => { config.pilots[i].name = name.value; markDirty(); refreshFocus(); };
+    racer.onchange = () => { config.pilots[i].race = racer.checked; markDirty(); };
+    button.onclick = () => { focus = i; refreshFocus(); if (live) renderLive(); drawSignal(); };
+    $("pilots").append(card);
+    cards.push({card, name, racer, select, button, signal:card.querySelector(".signal"), savedOption:null});
+  }
+}
+const scanCatalog = new Map();
+for (const [band, [,prefix,frequencies]] of bands) {
+  frequencies.forEach((freq,index) => {
+    if (!freq) return;
+    if (!scanCatalog.has(freq)) scanCatalog.set(freq,[]);
+    const alias = (band === 14 || band === 22 || band === 15 || band === 16) ? "HDZero" : "Аналог";
+    scanCatalog.get(freq).push({band,name:prefix+(index+1)+" · "+alias});
+  });
+}
+let scanChoices = [];
+let requestedPilots = 0;
+function updateScanSelection() {
+  const count = scanChoices.filter(item=>item.selected.checked).length;
+  $("applyScan").disabled = count !== requestedPilots;
+  $("scanStatus").textContent = "Выбрано " + count + " из " + requestedPilots;
+}
+function showScannedChannels(result) {
+  const candidates = [];
+  for (const signal of [...result.channels].sort((a,b)=>b.rssi-a.rssi || b.peak-a.peak || a.freq-b.freq)) {
+    if (candidates.some(item=>Math.abs(item.freq-signal.freq)<18)) continue;
+    candidates.push(signal);
+  }
+  $("scanRows").replaceChildren();
+  scanChoices = candidates.map((signal,index)=>{
+    const selected = document.createElement("input");
+    selected.type = "checkbox";
+    selected.checked = index < requestedPilots;
+    selected.setAttribute("aria-label","Выбрать "+signal.freq+" МГц");
+    selected.onchange = updateScanSelection;
+    const channel = document.createElement("select");
+    channel.setAttribute("aria-label","Сетка для "+signal.freq+" МГц");
+    for (const alias of scanCatalog.get(signal.freq) || []) {
+      channel.add(new Option(alias.name+" · "+signal.freq+" МГц",alias.band));
+    }
+    const previous = config.pilots.find(pilot => pilot.freq === signal.freq);
+    if (previous && [...channel.options].some(option=>Number(option.value) === previous.band)) {
+      channel.value = previous.band;
+    }
+    row($("scanRows"),[selected,channel,signal.rssi,signal.peak]);
+    return {...signal,selected,channel};
+  });
+  $("scanResults").hidden = !scanChoices.length;
+  if (scanChoices.length) updateScanSelection();
+  else $("scanStatus").textContent = "C5 не вернул измерения. Проверь связь и повтори сканирование.";
+}
+$("scanCount").onchange = () => {
+  $("scanResults").hidden = true;
+  $("scanStatus").textContent = "";
+};
+$("scanStart").onclick = () => command(async () => {
+  if (!$("scanCount").reportValidity()) return;
+  requestedPilots = $("scanCount").valueAsNumber;
+  $("scanResults").hidden = true;
+  $("scanStatus").textContent = "Сканирование…";
+  $("scanCount").disabled = $("scanStart").disabled = true;
+  try {
+    let result = await request("scan",{frequencies:[...scanCatalog.keys()]});
+    for (let i=0; result.running && i<36; i++) {
+      $("scanStatus").textContent = "Сканирование · " + result.done + " / " + result.total;
+      await new Promise(resolve=>setTimeout(resolve,300));
+      result = await request("scan");
+    }
+    if (result.running) throw new Error("Сканирование ещё продолжается. Попробуй позже.");
+    showScannedChannels(result);
+  } catch (error) {
+    $("scanStatus").textContent = error.message;
+  } finally {
+    $("scanCount").disabled = $("scanStart").disabled = false;
+  }
+});
+$("applyScan").onclick = () => command(async () => {
+  const selected = scanChoices.filter(item=>item.selected.checked);
+  if (selected.length !== requestedPilots || !confirm("Назначить выбранные каналы первым " + requestedPilots + " пилотам? Остальные каналы будут отключены.")) return;
+  // Keep the names in their slots. Calibration follows the frequency, even when it moves to another slot.
+  const next = config.pilots.map((pilot,index) => {
+    const signal = selected[index];
+    if (!signal) return {...pilot,freq:0,band:0,race:false};
+    const old = config.pilots.find(item=>item.freq === signal.freq);
+    return {...pilot,freq:signal.freq,band:Number(signal.channel.value),race:true,
+      enter:old?.enter ?? 72,exit:old?.exit ?? 68};
+  });
+  const saved = await request("config",{...config,pilots:next});
+  remember(saved);
+  showConfig(saved);
+  trace.length = 0;
+  $("scanResults").hidden = true;
+  $("scanStatus").textContent = "Каналы сохранены. Проверь сигналы и откалибруй новые частоты.";
+});
+function setFrequency(i, pilot) {
+  const card = cards[i];
+  const {select} = card;
+  card.savedOption?.remove();
+  card.savedOption = null;
+  const value = pilot.freq ? (pilot.band ?? 0) + ":" + pilot.freq : "0";
+  if (![...select.options].some(option => option.value === value)) {
+    const saved = new Option(pilot.freq + " МГц (сохранено)", value);
+    saved.disabled = true;
+    select.add(saved, 1);
+    card.savedOption = saved;
+  }
+  select.value = value;
+}
+function timeText(ms) {
+  const seconds = Math.ceil(ms / 1000);
+  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+}
+function lapText(ms) {
+  return ms ? (ms / 1000).toFixed(3) + " с" : "—";
+}
+function showFormatFields() {
+  const timed = ["1","4"].includes($("formatMode").value);
+  $("limitField").hidden = timed;
+  $("durationLabel").textContent = timed ? "Длительность, м:с" : "Тайм-аут, м:с";
+}
+function showConfig(next) {
+  config = next;
+  dirty = false;
+  $("duration").value = timeText(config.duration);
+  $("minimum").value = config.minimum / 1000;
+  $("formatMode").value = config.formatMode || (config.limit ? 3 : 1);
+  $("limit").value = config.limit || 5;
+  showFormatFields();
+  $("gain").value = config.gain;
+  $("gateStart").checked = !config.gateStart;
+  config.pilots.forEach((pilot, i) => {
+    setFrequency(i, pilot);
+    cards[i].name.value = pilot.name;
+    cards[i].racer.checked = pilot.race;
+  });
+  refreshFocus();
+}
+function refreshFocus() {
+  $("focusName").textContent = label(focus);
+  cards.forEach((card, i) => {
+    card.card.classList.toggle("selected", i === focus);
+    card.button.setAttribute("aria-pressed", String(i === focus));
+  });
+  for (const kind of ["enter","exit"]) {
+    $(kind).value = config.pilots[focus][kind];
+    $(kind + "Num").value = config.pilots[focus][kind];
+  }
+  const legend = $("legend");
+  legend.replaceChildren();
+  config.pilots.forEach((pilot, i) => {
+    if (!pilot.freq) return;
+    const marker = document.createElement("span");
+    marker.textContent = "● " + label(i) + " · " + pilot.freq + " МГц";
+    marker.style.color = colors[i];
+    legend.append(marker);
+  });
+}
+function markDirty() {
+  dirty = true;
+  show("Есть несохранённые настройки.");
+}
+function changeThreshold(kind, value) {
+  if (!Number.isFinite(value)) return;
+  const p = config.pilots[focus];
+  p[kind] = kind === "enter" ? Math.min(255, Math.max(p.exit + 1, Math.round(value))) :
+    Math.min(p.enter - 1, Math.max(0, Math.round(value)));
+  $(kind).value = p[kind];
+  $(kind + "Num").value = p[kind];
+  markDirty();
+  drawSignal();
+}
+for (const kind of ["enter","exit"]) {
+  $(kind).oninput = event => changeThreshold(kind, Number(event.target.value));
+  $(kind + "Num").onchange = event => changeThreshold(kind, event.target.valueAsNumber);
+}
+for (const id of ["duration","minimum","limit","gateStart","gain"]) $(id).oninput = markDirty;
+$("formatMode").onchange = () => { showFormatFields(); markDirty(); };
+$("fill").onclick = () => {
+  const bandIndex = Number($("band").value);
+  const frequencies = bands.get(bandIndex)[2];
+  config.pilots.forEach((pilot, i) => {
+    pilot.freq = frequencies[i] || 0;
+    pilot.band = bandIndex;
+    setFrequency(i, pilot);
+  });
+  markDirty();
+  refreshFocus();
+};
+async function save() {
+  const parts = /^(\d{1,2}):([0-5]\d)$/.exec($("duration").value.trim());
+  if (!parts) throw new Error("Введите длительность в формате м:с, например 1:30.");
+  const duration = (Number(parts[1]) * 60 + Number(parts[2])) * 1000;
+  const minimum = Math.round($("minimum").valueAsNumber * 1000);
+  if (duration < 1000 || duration > 3600000 || !Number.isInteger(minimum) || minimum < 100 || minimum > duration) {
+    throw new Error("Длительность до 60 минут, минимальный круг от 0,1 с до длительности заезда.");
+  }
+  const formatMode = Number($("formatMode").value);
+  const timed = formatMode === 1 || formatMode === 4;
+  const limit = timed ? 0 : $("limit").valueAsNumber;
+  const gain = $("gain").valueAsNumber;
+  if (!Number.isInteger(limit) || limit < (timed ? 0 : 1) || limit > 128 || !Number.isInteger(gain) || gain < 0 || gain > 89) {
+    throw new Error("Количество кругов 1–128, усиление C5 0–89.");
+  }
+  const freqs = config.pilots.map(pilot => pilot.freq).filter(Boolean);
+  if (new Set(freqs).size !== freqs.length) throw new Error("Выберите отдельную частоту для каждого пилота.");
+  if (config.pilots.some(pilot => new TextEncoder().encode(pilot.name).length > 80)) {
+    throw new Error("Сократите имя пилота.");
+  }
+  const next = Object.assign({}, config, {duration, minimum, limit, gain, formatMode, gateStart:!$("gateStart").checked});
+  const saved = await request("config", next);
+  if (live) live.cal.phase = 0;
+  if (saved.pilots.some((pilot, i) => pilot.freq !== persistedFreq[i]) || gain !== persistedGain) trace.length = 0;
+  remember(saved);
+  showConfig(saved);
+  show("Настройки сохранены.", true);
+}
+let persistedFreq = [], persistedGain;
+function remember(saved) {
+  persistedFreq = saved.pilots.map(pilot => pilot.freq);
+  persistedGain = saved.gain;
+}
+for (const id of ["saveRace","savePilots"]) $(id).onclick = () => command(save);
+$("start").onclick = () => command(async () => {
+  if (dirty) throw new Error("Сохраните настройки перед стартом.");
+  update(await request("race", {action:"start", date:Math.floor(Date.now()/1000)}));
+});
+$("stop").onclick = () => command(async () => update(await request("race", {action:"stop"})));
+
+const calibrationActions = {ambient:"ambient", fly:"fly", finish:"finish", cancel:"cancel"};
+for (const [id, action] of Object.entries(calibrationActions)) $(id).onclick = () => command(async () => {
+  if (action === "ambient" && dirty) throw new Error("Сохраните настройки перед калибровкой.");
+  update(await request("cal", {action, slot:focus}));
+});
+$("apply").onclick = () => command(async () => {
+  const {slot, enter, exit} = live.cal;
+  config.pilots[slot].enter = enter;
+  config.pilots[slot].exit = exit;
+  refreshFocus();
+  markDirty();
+  await save();
+});
+
+function canvasContext(id) {
+  const canvas = $(id);
+  const ratio = Math.min(2, window.devicePixelRatio || 1);
+  const width = canvas.clientWidth, height = canvas.clientHeight;
+  if (!width || !height) return null;
+  if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(ratio,0,0,ratio,0,0);
+  ctx.clearRect(0,0,width,height);
+  ctx.font = "11px system-ui";
+  return {ctx, width, height};
+}
+function grid(ctx, width, height, low, high, divisions, labelText) {
+  const left = 44, right = width - 12, top = 14, bottom = height - 23;
+  const y = value => bottom - (value - low) / (high - low) * (bottom - top);
+  ctx.fillStyle = "#aabdc8";
+  ctx.strokeStyle = "#30424b";
+  for (let i = 0; i <= divisions; i++) {
+    const value = low + i * (high - low) / divisions;
+    const py = y(value);
+    ctx.beginPath(); ctx.moveTo(left,py); ctx.lineTo(right,py); ctx.stroke();
+    ctx.fillText(labelText(value),4,py+4);
+  }
+  return {left, right, top, bottom, y};
+}
+function drawSignal() {
+  if (!config || activeTab !== "calibration") return;
+  const frame = canvasContext("chart");
+  if (!frame) return;
+  const {ctx, width, height} = frame;
+  const seconds = Number($("window").value);
+  const now = frozenAt ?? performance.now();
+  const points = trace.filter(point => point.t >= now - seconds * 1000 && point.t <= now);
+  const thresholds = config.pilots[focus];
+  let low = Math.min(thresholds.exit, thresholds.enter), high = Math.max(thresholds.exit, thresholds.enter);
+  for (const point of points) for (const lane of point.pilots) if (lane.rssi !== undefined) {
+    low = Math.min(low, lane.rssi);
+    high = Math.max(high, lane.peak ?? lane.rssi);
+  }
+  if (drag && chartGeometry) ({low,high} = chartGeometry);
+  else {
+    low = Math.max(0, Math.floor((low - 12) / 10) * 10);
+    high = Math.min(255, Math.ceil((high + 12) / 10) * 10);
+  }
+  const geometry = grid(ctx,width,height,low,high,4,x=>Math.round(x));
+  const {left,right,top,bottom,y} = geometry;
+  chartGeometry = {...geometry,low,high};
+  const x = t => right + (t - now) / (seconds * 1000) * (right - left);
+  ctx.fillText("-" + seconds + " с",left,bottom+16);
+  ctx.fillText("сейчас",right-36,bottom+16);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(left,top,right-left,bottom-top); ctx.clip();
+  config.pilots.forEach((pilot,i) => {
+    if (!pilot.freq) return;
+    ctx.strokeStyle = colors[i];
+    ctx.fillStyle = colors[i];
+    ctx.lineWidth = i === focus ? 2 : 1.25;
+    ctx.beginPath();
+    let prev;
+    for (const point of points) {
+      const lane = point.pilots[i];
+      if (lane.rssi === undefined) { prev = undefined; continue; }
+      const value = lane.peak ?? lane.rssi;
+      if (!prev || point.t - prev.t > 650) ctx.moveTo(x(point.t),y(value));
+      else ctx.lineTo(x(point.t),y(value));
+      prev = point;
+    }
+    ctx.stroke();
+    for (let j = 1; j < points.length; j++) {
+      const lane = points[j].pilots[i];
+      if (lane.rssi === undefined || lane.passes <= points[j-1].pilots[i].passes) continue;
+      ctx.beginPath(); ctx.arc(x(points[j].t),y(lane.peak ?? lane.rssi),3,0,Math.PI*2); ctx.fill();
+    }
+  });
+  for (const [kind,color,title] of [["enter","#ef9164","Enter"],["exit","#50ddbf","Exit"]]) {
+    const py = y(thresholds[kind]);
+    ctx.strokeStyle = ctx.fillStyle = color;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([6,4]);
+    ctx.beginPath(); ctx.moveTo(left,py); ctx.lineTo(right,py); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillText(title + " " + thresholds[kind],left+7,Math.max(top+11,py-4));
+  }
+  ctx.restore();
+}
+const chart = $("chart");
+chart.onpointerdown = event => {
+  if (!live || $("enter").disabled || !chartGeometry) return;
+  const p = config.pilots[focus], {y} = chartGeometry;
+  const pos = event.clientY - chart.getBoundingClientRect().top;
+  const enterDelta = Math.abs(pos-y(p.enter)), exitDelta = Math.abs(pos-y(p.exit));
+  if (Math.min(enterDelta,exitDelta) > 10) return;
+  drag = enterDelta <= exitDelta ? "enter" : "exit";
+  chart.setPointerCapture(event.pointerId);
+};
+chart.onpointermove = event => {
+  if (!drag) return;
+  const {top,bottom,low,high} = chartGeometry;
+  const pos = event.clientY - chart.getBoundingClientRect().top;
+  changeThreshold(drag,low+(bottom-pos)/(bottom-top)*(high-low));
+};
+chart.onlostpointercapture = () => { drag = null; drawSignal(); };
+$("window").onchange = drawSignal;
+$("freeze").onclick = () => {
+  frozenAt = frozenAt === null ? performance.now() : null;
+  $("freeze").textContent = frozenAt === null ? "Пауза" : "Продолжить";
+  $("freeze").setAttribute("aria-pressed",String(frozenAt !== null));
+  drawSignal();
+};
+
+// Synthetic timing profiles from RotorHazard 4.5.1, rotorhazard.js.
+const rhShort = {frequency:440, duration:.100, fade:1, wave:"triangle", volume:1};
+const rhLong = {frequency:880, duration:.700, fade:.25, wave:"triangle", volume:1};
+const raceCues = new Map();
+let cueRace = 0;
+
+function tone(profile, delayMs = 0) {
+  if (!soundOn || !audio || audio.state !== "running") return;
+  const osc = audio.createOscillator(), gain = audio.createGain();
+  const at = audio.currentTime + Math.max(0, delayMs) / 1000;
+  const fadeStart = at + profile.duration;
+  osc.frequency.value = profile.frequency;
+  osc.type = profile.wave;
+  gain.gain.setValueAtTime(profile.volume, at);
+  gain.gain.setValueAtTime(profile.volume, fadeStart);
+  gain.gain.exponentialRampToValueAtTime(.00001, fadeStart + profile.fade);
+  osc.connect(gain); gain.connect(audio.destination);
+  const cue = {at, cancel: () => osc.stop(audio.currentTime)};
+  osc.onended = () => { osc.disconnect(); gain.disconnect(); cue.cancel = null; };
+  osc.start(at);
+  osc.stop(fadeStart + profile.fade);
+  return cue;
+}
+function clearCues(includePlaying = false) {
+  for (const cue of raceCues.values()) {
+    if (includePlaying || cue.at > audio.currentTime) cue.cancel?.();
+  }
+  raceCues.clear();
+}
+function scheduleCue(key, profile, delayMs) {
+  if (delayMs < -300) return;
+  const old = raceCues.get(key);
+  const planned = audio.currentTime + Math.max(0,delayMs) / 1000;
+  if (old) {
+    // Keep an imminent cue fixed. Only re-align cues still in the future.
+    if (old.at - audio.currentTime < .20 || Math.abs(old.at - planned) < .08) return;
+    old.cancel?.();
+  }
+  const cue = tone(profile, delayMs);
+  if (cue) raceCues.set(key, cue);
+}
+$("sound").onclick = async () => {
+  try {
+    if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+    if (!soundOn) await audio.resume();
+    soundOn = !soundOn;
+    $("sound").textContent = soundOn ? "Выключить звук" : "Включить звук";
+    $("sound").setAttribute("aria-pressed", String(soundOn));
+    if (soundOn) {
+      if (live?.state === 1) announce(live, 0);
+    } else {
+      clearCues(true);
+    }
+  } catch (error) { show("Не удалось включить звук. " + error.message); }
+};
+function announce(next, transitMs) {
+  if (!soundOn || audio.state !== "running") return;
+  if (cueRace !== next.id) {
+    clearCues();
+    cueRace = next.id;
+  }
+  if (next.state === 1 && next.waitingForStart && next.countdown) {
+    for (const second of [3,2,1])
+      scheduleCue("before" + second, rhShort, next.countdownInMs - transitMs - second * 1000);
+  }
+  if (next.state === 1 && !next.waitingForStart) {
+    const startIn = next.startInMs - transitMs;
+    const finishIn = startIn + next.duration;
+    for (const second of [3,2,1]) {
+      const step = second * 1000;
+      if (next.duration > step) scheduleCue("after" + second, rhShort, finishIn - step);
+    }
+    if (previous?.id === next.id && previous.waitingForStart)
+      scheduleCue("start", rhLong, 0);
+    else
+      scheduleCue("start", rhLong, startIn);
+    scheduleCue("finish", rhLong, finishIn);
+  }
+  if (!previous || next.id !== previous.id) return;
+  if (next.state === 2 && previous.state === 1) {
+    const finish = raceCues.get("finish");
+    const alreadySounded = finish && finish.at <= audio.currentTime;
+    clearCues();
+    if (!alreadySounded) tone(rhLong);
+  }
+}
+
+function row(tbody, values) {
+  const item = tbody.insertRow();
+  values.forEach(value => {
+    const cell = item.insertCell();
+    if (value instanceof Node) cell.append(value);
+    else cell.textContent = value;
+  });
+  return item;
+}
+function renderTemperatures(status) {
+  $("c3Temp").textContent = "C3 · " + (Number.isFinite(status?.c3Temperature) ? Math.round(status.c3Temperature) : "—") + " °C";
+  $("c5Temp").textContent = "C5 · " + (Number.isFinite(status?.c5Temperature) ? Math.round(status.c5Temperature) : "—") + " °C";
+}
+function renderLive() {
+  if (!config || !live) return;
+  const raceActive = live.state === 1, phase = live.cal.phase, calibrating = phase >= 1 && phase <= 3;
+  const lock = raceActive || calibrating || inCommand;
+  $("link").textContent = !live.online ? "C5 · нет связи" : live.scanning ?
+    "C5 · приём RSSI · пропуски " + live.gaps : "C5 · " + live.receiver;
+  $("link").classList.toggle("good",live.online && live.scanning);
+  renderTemperatures(live);
+  $("c3Version").textContent = "C3 · " + (live.c3Version || "—");
+  $("c5Version").textContent = "C5 · " + (!live.online ? "нет связи" :
+    live.c5Version && live.c5Version !== "?" ? live.c5Version : "версия недоступна");
+  $("start").disabled = lock || !live.scanning || !config.pilots.some(p=>p.race && p.freq) || live.pending;
+  $("stop").disabled = !raceActive || inCommand;
+  $("time").textContent = live.countdown || (live.waitingForStart ? "—" : timeText(live.state === 0 ? config.duration : live.left));
+  $("raceStatus").textContent = raceActive ? (live.countdown ? "До старта" : live.waitingForStart ? "Ждём сигнал старта" : live.left ? "Заезд идёт" : "Завершение…") :
+    live.state === 2 ? (live.storeError ? "Ошибка записи. Повторяем…" : live.pending ? "Запись результата…" :
+      live.deleted ? "Результат удалён" : "Результат сохранён") : "Ожидание старта";
+  $("showResult").hidden = live.state !== 2 || live.pending || live.deleted;
+  for (const id of ["duration","minimum","limit","formatMode","gateStart","band","gain","fill","enter","exit","enterNum","exitNum","saveRace","savePilots"]) $(id).disabled = lock;
+  cards.forEach((card,i) => {
+    const lane = live.pilots[i];
+    card.name.disabled = card.racer.disabled = card.select.disabled = lock;
+    card.signal.textContent = lane.rssi === undefined ? "—" : lane.rssi + (lane.inside ? " ▲" : "");
+  });
+  const calName = label(live.cal.slot);
+  $("calStatus").textContent = [
+    "Уберите выбранный дрон от ворот, затем измерьте фон.",
+    calName + " · измеряем фон 4 секунды. Не пролетайте через ворота.",
+    calName + " · фон " + live.cal.floor + ". Нажмите «Начать пролёты» и пролетите через ворота 3–5 раз.",
+    calName + " · подтверждённых пиков: " + live.cal.passes + ". Затем рассчитайте пороги.",
+    calName + " · фон " + live.cal.floor + ", вход " + live.cal.enter + ", выход " + live.cal.exit + ".",
+    "Устойчивого пика нет. Проверьте канал, усиление и положение антенны, затем повторите."
+  ][phase];
+  $("ambient").disabled = lock || !live.scanning || !config.pilots[focus].freq;
+  $("fly").hidden = phase !== 2;
+  $("finish").hidden = phase !== 3;
+  $("finish").disabled = !live.cal.passes;
+  $("cancel").hidden = phase === 0;
+  $("apply").hidden = phase !== 4;
+  const results = $("liveResults");
+  results.replaceChildren();
+  const showHoleshot = !config.gateStart || live.pilots.some(pilot => pilot.holeshot !== undefined);
+  $("liveHoleshot").hidden = !showHoleshot;
+  live.pilots.forEach((pilot,i) => {
+    if (config.pilots[i].freq && config.pilots[i].race) row(results,[label(i),pilot.laps,...(showHoleshot ? [pilot.holeshot === undefined ? "—" : lapText(pilot.holeshot)] : []),lapText(pilot.last),lapText(pilot.best)]);
+  });
+}
+function update(next, receivedAfter = 0) {
+  if (!config) return;
+  announce(next, Math.min(120, receivedAfter / 2));
+  previous = live = next;
+  const now = performance.now();
+  trace.push({t:now, pilots:next.pilots});
+  const oldest = (frozenAt ?? now) - 61000;
+  while (trace.length > 960 || (trace.length && trace[0].t < oldest)) trace.shift();
+  renderLive();
+  if (frozenAt === null) drawSignal();
+}
+async function poll() {
+  if (!inCommand) {
+    const expected = revision;
+    try {
+      const started = performance.now();
+      const next = await request("live");
+      if (expected === revision) update(next, performance.now() - started);
+    } catch (error) {
+      $("link").textContent = "C3 · нет связи";
+      $("link").classList.remove("good");
+      $("c5Version").textContent = "C5 · —";
+      renderTemperatures();
+    }
+  }
+  setTimeout(poll,130);
+}
+
+function dateText(epoch) { return epoch ? new Date(epoch*1000).toLocaleString("ru-RU") : "—"; }
+function resultTitle(race) { return race.title || "Заезд № " + race.id; }
+async function loadHistory() {
+  const {races} = await request("history");
+  $("historyList").replaceChildren();
+  $("clearHistory").disabled = !races.length;
+  if (!races.length) row($("historyList"),["Сохранённых заездов пока нет","",""]);
+  for (const race of races) {
+    const open = document.createElement("button");
+    open.textContent = resultTitle(race);
+    open.onclick = () => command(() => openResult(race.id));
+    row($("historyList"),[open,dateText(race.date),timeText(race.elapsed)]);
+  }
+}
+async function openResult(id, keepJudge = false) {
+  const item = await request("history?id=" + id);
+  $("result").hidden = false;
+  $("historyEdit").hidden = true;
+  closeLapEdit();
+  currentResult = item;
+  const previousSlot = $("judgePilot").value;
+  $("judgePanel").open = keepJudge;
+  $("judgeControls").hidden = !item.hasTrace;
+  $("judgeInfo").textContent = item.hasTrace ? "Выбери пилота для просмотра сигнала." :
+    "RSSI для этой гонки не сохранялся. График будет доступен для новых гонок.";
+  $("judgePilot").replaceChildren(...item.pilots.map(pilot =>
+    new Option(pilot.name || "Пилот " + (pilot.slot + 1), pilot.slot)));
+  if (keepJudge) $("judgePilot").value = previousSlot;
+  judgeTrace = null;
+  if (keepJudge && item.hasTrace) await loadJudge();
+  $("raceTitle").textContent = resultTitle(item);
+  $("raceInfo").textContent = (item.title ? "№ " + item.id + " · " : "") + dateText(item.date) + " · " + timeText(item.elapsed) +
+    (item.interrupted ? " · связь с C5 прерывалась" : "") + (item.gaps ? " · пропуски пакетов: " + item.gaps : "");
+  $("raceNotes").textContent = item.notes || "";
+  $("raceNotes").hidden = !item.notes;
+  const list = $("lapList");
+  list.replaceChildren();
+  for (const pilot of item.pilots) {
+    const name = pilot.name || "Пилот " + (pilot.slot+1);
+    if (pilot.holeshot !== undefined) row(list,[name,"Holeshot",lapText(pilot.holeshot)]);
+    if (!pilot.laps.length && pilot.holeshot === undefined) row(list,[name,"—","—"]);
+    pilot.laps.forEach((ms,i) => row(list,[name,i+1,lapText(ms)]));
+  }
+  drawLaps();
+  showRanking(item);
+}
+function showRanking(item) {
+  $("rankings").hidden = !item.formatMode;
+  if (!item.formatMode) return;
+  const timed = item.formatMode === 1 || item.formatMode === 4;
+  const best = item.formatMode === 2 || item.formatMode === 4;
+  const ranked = item.pilots.map(pilot => {
+    const laps = timed ? pilot.laps : pilot.laps.slice(0,item.lapTarget);
+    const total = laps.reduce((sum,ms) => sum + ms,0);
+    return {pilot,laps,complete:timed ? laps.length > 0 : laps.length === item.lapTarget,
+      score:best && laps.length ? Math.min(...laps) : total};
+  });
+  const compare = (a,b) => Number(b.complete)-Number(a.complete) ||
+    (item.formatMode === 1 || !a.complete ? b.laps.length-a.laps.length : 0) || a.score-b.score;
+  ranked.sort(compare);
+  const target = $("rankRows");
+  target.replaceChildren();
+  let place = 0;
+  ranked.forEach((result,index) => {
+    if (!index || compare(result,ranked[index-1])) place=index+1;
+    row(target,[result.complete ? place : "—",result.pilot.name || "Пилот " + (result.pilot.slot+1),
+      result.laps.length,result.complete ? lapText(result.score) : timed ? "Нет круга" : "Не финишировал"]);
+  });
+}
+let judgeTrace = null;
+
+async function loadJudge() {
+  const id = currentResult?.id;
+  const slot = $("judgePilot").value;
+  if (!id || !currentResult.hasTrace || !slot.length) return;
+  $("judgeAdd").disabled = $("judgeRemove").disabled = true;
+  const data = await request("history?id=" + id + "&slot=" + slot);
+  if (currentResult?.id !== id || $("judgePilot").value !== slot) return;
+  if (!data.trace) return;
+  const pilot = data.pilots.find(item => item.slot === Number(slot));
+  const trace = data.trace;
+  trace.values = (trace.peaks.match(/../g) || []).map(x => parseInt(x, 16));
+  trace.marks = [];
+  let elapsed = trace.origin;
+  for (const lap of pilot.laps) {
+    elapsed += lap;
+    trace.marks.push(elapsed);
+  }
+  trace.duration = Math.max(1000, data.elapsed, elapsed);
+  trace.enter = pilot.enter;
+  trace.exit = pilot.exit;
+  judgeTrace = trace;
+  $("judgeTime").value = "";
+  $("judgeTime").max = (data.elapsed / 1000).toFixed(3);
+  $("judgeInfo").textContent = (trace.values.length ? "Пики RSSI · интервал " + trace.stepMs + " мс. " : "Для пилота нет записанных точек. ") +
+    (trace.canAdd ? "" : "Первый добавленный пролёт запустит отсчёт пилота.");
+  const options = trace.marks.map((ms, index) =>
+    new Option("Круг " + (index + 1) + " · " + lapText(ms), index));
+  if (pilot.holeshot !== undefined)
+    options.unshift(new Option("Холшот · " + lapText(pilot.holeshot), "holeshot"));
+  $("judgeLap").replaceChildren(...options);
+  const hasExcluded = pilot.selection.includes("0");
+  if (hasExcluded) $("judgeInfo").textContent += " Для правки кругов верни все круги пилота в зачёт.";
+  $("judgeAdd").disabled = hasExcluded || !trace.values.length;
+  $("judgeLap").onchange = () => {
+    $("judgeRemove").disabled = !options.length || (hasExcluded && $("judgeLap").value !== "holeshot");
+  };
+  $("judgeLap").onchange();
+  drawJudge();
+}
+
+function drawJudge() {
+  if (!judgeTrace || !$("judgePanel").open) return;
+  const canvas = $("judgeChart");
+  const width = canvas.clientWidth, height = canvas.clientHeight;
+  if (width < 60 || height < 40) return;
+  const scale = Math.min(devicePixelRatio || 1, 2);
+  canvas.width = width * scale;
+  canvas.height = height * scale;
+  const ctx = canvas.getContext("2d");
+  ctx.scale(scale, scale);
+  const trace = judgeTrace;
+  const left = 32, right = width - 18, top = 14, bottom = height - 24;
+  const upper = Math.max(100, trace.enter + 10, ...trace.values);
+  const x = ms => left + ms / trace.duration * (right - left);
+  const y = rssi => bottom - rssi / upper * (bottom - top);
+  ctx.font = "11px system-ui";
+  ctx.fillStyle = "#a9b5b8";
+  ctx.strokeStyle = "#33515e";
+  for (const mark of [0, Math.round(upper/2), upper]) {
+    ctx.beginPath(); ctx.moveTo(left,y(mark)); ctx.lineTo(right,y(mark)); ctx.stroke();
+    ctx.fillText(mark, 5, y(mark) + 3);
+  }
+  for (let i=0; i<=4; i++) {
+    const ms = trace.duration*i/4;
+    ctx.fillText((ms/1000).toFixed(1),Math.min(x(ms)-4,right-15),bottom+16);
+  }
+  ctx.setLineDash([5,4]);
+  for (const [level,color] of [[trace.enter,"#edcc73"],[trace.exit,"#76917c"]]) {
+    ctx.strokeStyle=color; ctx.beginPath(); ctx.moveTo(left,y(level)); ctx.lineTo(right,y(level)); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.strokeStyle = "#67c5fe";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  let pen = false;
+  trace.values.forEach((value,i) => {
+    if (!value) { pen=false; return; }
+    const px=x(Math.min((i+.5)*trace.stepMs,trace.duration)), py=y(value);
+    if (pen) ctx.lineTo(px,py); else ctx.moveTo(px,py);
+    pen=true;
+  });
+  ctx.stroke();
+  for (const [ms,color] of [...trace.marks.map(ms=>[ms,"#eeda78"]), [$("judgeTime").valueAsNumber*1000,"#fff"]]) {
+    if (!Number.isFinite(ms) || ms < 0 || ms > trace.duration) continue;
+    ctx.strokeStyle=color; ctx.beginPath(); ctx.moveTo(x(ms),top); ctx.lineTo(x(ms),bottom); ctx.stroke();
+  }
+}
+$("judgePanel").ontoggle = () => {
+  if ($("judgePanel").open && !judgeTrace) command(loadJudge);
+};
+$("judgePilot").onchange = () => { judgeTrace = null; command(loadJudge); };
+$("judgeTime").oninput = drawJudge;
+$("judgeChart").onclick = event => {
+  if (!judgeTrace || !judgeTrace.values.length) return;
+  const canvas = $("judgeChart");
+  const ms = (event.clientX - canvas.getBoundingClientRect().left - 32) /
+    (canvas.clientWidth - 50) * judgeTrace.duration;
+  const index = Math.floor(ms / judgeTrace.stepMs);
+  if (index < 0 || index >= judgeTrace.values.length) return;
+  $("judgeTime").value = (Math.min((index + .5) * judgeTrace.stepMs, currentResult.elapsed) / 1000).toFixed(3);
+  drawJudge();
+};
+function editLap(action) {
+  const id = currentResult?.id;
+  if (!id || !judgeTrace) return;
+  const add = action === "add-lap";
+  const holeshot = !add && $("judgeLap").value === "holeshot";
+  const value = add ? Math.round($("judgeTime").valueAsNumber * 1000) : holeshot ? 0 : Number($("judgeLap").value);
+  if (!Number.isFinite(value) || (add && !$("judgeTime").checkValidity())) {
+    show("Укажи время пролёта от старта.");
+    return;
+  }
+  if (!confirm(add ? "Добавить пролёт на этой отметке?" :
+    holeshot ? "Удалить холшот?" : "Удалить выбранную отметку пролёта?")) return;
+  command(async () => {
+    await request("history", {action:holeshot ? "remove-holeshot" : action,id,slot:Number($("judgePilot").value),value});
+    await openResult(id, true);
+    show(holeshot ? "Холшот удалён." : "Круги пересчитаны.",true);
+  });
+}
+$("judgeAdd").onclick = () => editLap("add-lap");
+$("judgeRemove").onclick = () => editLap("remove-lap");
+
+let lapEdit = null;
+function closeLapEdit() {
+  lapEdit = null;
+  $("lapEdit").hidden = true;
+  $("csv").disabled = false;
+}
+$("editLaps").onclick = () => command(async () => {
+  const id = currentResult?.id;
+  if (!id) return;
+  const item = await request("history?id=" + id + "&edit=1");
+  const list = $("lapEditRows");
+  list.replaceChildren();
+  const checks = [];
+  for (const pilot of item.pilots) {
+    const name = pilot.name || "Пилот " + (pilot.slot + 1);
+    pilot.laps.forEach((ms, index) => {
+      const check = document.createElement("input");
+      check.type = "checkbox";
+      check.checked = pilot.selection[index] === "1";
+      check.setAttribute("aria-label", name + ", круг " + (index + 1));
+      checks.push(check);
+      row(list, [check, name, index + 1, lapText(ms)]);
+    });
+  }
+  if (!checks.length) {
+    show("В этой гонке нет кругов для отбора.");
+    return;
+  }
+  lapEdit = {id, lapRevision:item.lapRevision, checks};
+  $("historyEdit").hidden = true;
+  $("judgePanel").open = false;
+  $("lapEdit").hidden = false;
+  $("csv").disabled = true;
+  checks[0].focus();
+});
+$("cancelLapEdit").onclick = closeLapEdit;
+$("lapEdit").onsubmit = event => {
+  event.preventDefault();
+  if (!lapEdit || currentResult?.id !== lapEdit.id) return;
+  command(async () => {
+    const {id,lapRevision,checks} = lapEdit;
+    const selection = checks.map(check => check.checked ? "1" : "0").join("");
+    await request("history", {action:"select-laps",id,lapRevision,selection});
+    await openResult(id);
+    show("Круги сохранены. Зачёт пересчитан.", true);
+  });
+};
+$("editResult").onclick = () => {
+  if (!currentResult || inCommand) return;
+  $("raceNameInput").value = currentResult.title || "";
+  $("raceNotesInput").value = currentResult.notes || "";
+  $("historyEdit").hidden = false;
+  $("raceNameInput").focus();
+};
+$("cancelEdit").onclick = () => { $("historyEdit").hidden = true; };
+$("historyEdit").onsubmit = event => {
+  event.preventDefault();
+  if (!currentResult) return;
+  command(async () => {
+    const id = currentResult.id;
+    const title = $("raceNameInput").value.trim();
+    const notes = $("raceNotesInput").value.trim();
+    const encoder = new TextEncoder();
+    if (encoder.encode(title).length > 96 || encoder.encode(notes).length > 256) {
+      throw new Error(errors["history-length"]);
+    }
+    await request("history", {action:"edit", id, title, notes});
+    await openResult(id);
+    await loadHistory();
+    show("Название и заметка сохранены.", true);
+  });
+};
+$("clearHistory").onclick = () => {
+  if (inCommand || $("clearHistory").disabled) return;
+  if (!confirm("Очистить всю историю гонок и тренировок на C3? Восстановить результаты через панель будет нельзя.")) return;
+  command(async () => {
+    await request("history", {action:"clear-history"});
+    currentResult = null;
+    $("result").hidden = true;
+    if (live?.state === 2) live.deleted = true;
+    await loadHistory();
+    show("История очищена.", true);
+  });
+};
+$("deleteResult").onclick = () => {
+  if (!currentResult || inCommand || !confirm("Удалить «" + resultTitle(currentResult) + "»?")) return;
+  command(async () => {
+    const id = currentResult.id;
+    await request("history", {action:"delete", id});
+    currentResult = null;
+    $("result").hidden = true;
+    if (live?.id === id && live.state === 2) live.deleted = true;
+    await loadHistory();
+    show("Заезд удалён.", true);
+  });
+};
+function drawLaps() {
+  if (!currentResult || activeTab !== "history") return;
+  const frame = canvasContext("lapChart");
+  if (!frame) return;
+  const {ctx,width,height} = frame;
+  const values = currentResult.pilots.flatMap(pilot=>pilot.laps);
+  if (!values.length) {
+    ctx.fillStyle="#aabdc8"; ctx.fillText("В этом заезде нет полных кругов.",16,28); return;
+  }
+  const limit = Math.max(2,...currentResult.pilots.map(pilot=>pilot.laps.length));
+  const lo = Math.max(0,Math.floor(Math.min(...values)/1000)-1);
+  const hi = Math.ceil(Math.max(...values)/1000)+1;
+  const {left,right,bottom,y} = grid(ctx,width,height,lo,hi,4,val=>val.toFixed(1)+" c");
+  ctx.fillText("Круг 1",left,bottom+16); ctx.fillText(String(limit),right-10,bottom+16);
+  for (const pilot of currentResult.pilots) {
+    ctx.strokeStyle = ctx.fillStyle = colors[pilot.slot];
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    pilot.laps.forEach((ms,i) => {
+      const x = left + i/(limit-1)*(right-left);
+      if (i) ctx.lineTo(x,y(ms/1000)); else ctx.moveTo(x,y(ms/1000));
+    });
+    ctx.stroke();
+    pilot.laps.forEach((ms,i) => {
+      const x = left + i/(limit-1)*(right-left);
+      ctx.beginPath(); ctx.arc(x,y(ms/1000),3,0,Math.PI*2); ctx.fill();
+    });
+  }
+}
+$("reload").onclick = () => command(loadHistory);
+$("showResult").onclick = () => {
+  buttonPage("history", false);
+  const id = live.id;
+  command(async () => { await loadHistory(); await openResult(id); });
+};
+$("csv").onclick = () => {
+  if (!currentResult) return;
+  const records = [];
+  if (currentResult.formatMode) {
+    const timed = currentResult.formatMode === 1 || currentResult.formatMode === 4;
+    const target = timed ? Math.ceil(currentResult.duration / 1000) : currentResult.lapTarget;
+    records.push("FPVZasechka;1;" + currentResult.formatMode + ";" + target);
+  }
+  records.push("FPVZasechka-Duration;" + currentResult.elapsed);
+  records.push("Пилот;Частота МГц;Круг;Время мс");
+  for (const pilot of currentResult.pilots) {
+    const name = (pilot.name || "Пилот " + (pilot.slot+1)).replaceAll('"','""');
+    const safeName = /^[=+@\-\s]/.test(name) ? "'" + name : name;
+    pilot.laps.forEach((ms,i) => records.push('"' + safeName + '";' + pilot.freq + ';' + (i+1) + ';' + ms));
+  }
+  const csv = new Blob(["\ufeff" + records.join("\r\n")],{type:"text/csv;charset=utf-8"});
+  const url = URL.createObjectURL(csv);
+  const link = document.createElement("a");
+  const filename = resultTitle(currentResult).replace(/[<>:"/\\|?*\p{Cc}]/gu, "_").replace(/[. ]+$/u, "");
+  const safeFilename = /^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\.|$)/iu.test(filename) ? "_" + filename : filename;
+  link.href = url;
+  link.download = (safeFilename || "fpvzasechka-" + currentResult.id) + ".csv";
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+window.addEventListener("resize",() => { drawSignal(); drawLaps(); drawJudge(); });
+$("wifiForm").onsubmit = async event => {
+  event.preventDefault();
+  const button = $("saveWifi");
+  button.disabled = true;
+  try {
+    const settings = await request("wifi", {ssid:$("wifiName").value, password:$("wifiPassword").value});
+    $("wifiPassword").value = "";
+    show("Настройки сохранены. Подключись к сети «" + settings.ssid + "» и открой 192.168.4.1.", true);
+  } catch (error) {
+    button.disabled = false;
+    show(error.message);
+  }
+};
+buildCards();
+async function initialize() {
+  try {
+    const settings = await request("config");
+    remember(settings);
+    showConfig(settings);
+    if (location.hash === "#calibration") buttonPage("calibration");
+    show("");
+    poll();
+  } catch (error) {
+    show("Ошибка загрузки. Страница повторит подключение.");
+    setTimeout(initialize,1700);
+  }
+}
+initialize();
+</script>
+</body>
+</html>

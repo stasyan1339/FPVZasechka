@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Подбор канала FPV — FPVZasechka</title>
+  <link rel="icon" href="./assets/mark.png?v=2" type="image/png">
+  <link rel="stylesheet" href="./site.css">
+  <script type="module" src="./channels.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell header-layout">
+      <a class="wordmark" href="./"><img class="mark" src="./assets/mark.png?v=2" width="32" height="32" alt="">FPV<span>Zasechka</span></a>
+      <nav class="desktop-nav" aria-label="Основное меню"><a href="./channels" aria-current="page">Подбор канала</a><a href="./changelog">Версии</a><a href="./guide">Документация</a></nav>
+      <details class="mobile-menu"><summary>Меню</summary><nav aria-label="Основное меню"><a href="./channels" aria-current="page">Подбор канала</a><a href="./changelog">Версии</a><a href="./guide">Документация</a></nav></details>
+      <a class="button primary compact" href="./tools#install">Прошить платы</a>
+    </div>
+  </header>
+  <main class="shell subpage">
+    <h1>Подбор канала FPV</h1>
+    <p class="lead">Укажи каналы остальных пилотов. Подборщик предложит канал для твоей системы с наибольшим отступом от ближайшей занятой частоты.</p>
+    <form id="channel-planner" class="channel-planner">
+      <fieldset class="card channel-fields">
+        <legend>Остальные пилоты</legend>
+        <label for="pilot-count">Количество пилотов без тебя</label>
+        <input id="pilot-count" type="number" value="2" min="0" max="16" inputmode="numeric" required>
+        <div id="pilot-rows"></div>
+      </fieldset>
+      <fieldset class="card channel-fields">
+        <legend>Твой передатчик</legend>
+        <label for="own-system">Видеосистема</label>
+        <select id="own-system"><option value="analog">Аналог</option><option value="hdzero">HDZero</option></select>
+        <label for="own-band">Доступная сетка</label>
+        <select id="own-band"></select>
+        <label for="guard-mhz">Минимальный разнос центров, МГц</label>
+        <input id="guard-mhz" type="number" min="1" max="300" value="37" inputmode="numeric" required>
+        <button class="button primary" type="submit">Подобрать канал</button>
+      </fieldset>
+    </form>
+    <section class="channel-results" id="channel-results" aria-labelledby="results-title" hidden>
+      <h2 id="results-title">Подходящие каналы</h2>
+      <p id="channel-summary" aria-live="polite"></p>
+      <ol id="channel-options"></ol>
+      <p id="channel-conflicts" class="muted" hidden></p>
+    </section>
+    <p class="muted channel-note">Подбор по центральным частотам не измеряет эфир и не учитывает ширину сигнала, мощность и интермодуляцию. Перед вылетом проверь видео со всеми включёнными передатчиками. Выбирай только сетки, доступные на твоём оборудовании и разрешённые на площадке.</p>
+  </main>
+</body>
+</html>

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Прошивальщик FPVZasechka для ESP32-C3 и ESP32-C5 SuperMini. Диагностика, USB Serial и скачивание прошивок.">
+  <link rel="icon" href="./assets/mark.png?v=2" type="image/png">
+  <link rel="stylesheet" href="./site.css">
+  <script type="module" src="./serial.js"></script>
+  <title>Прошивка и Serial — FPVZasechka</title>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell header-layout">
+      <a class="wordmark" href="./"><img class="mark" src="./assets/mark.png?v=2" width="32" height="32" alt="">FPV<span>Zasechka</span></a>
+      <nav class="desktop-nav" aria-label="Основное меню"><a href="./#features">Возможности</a><a href="./channels">Подбор канала</a><a href="./changelog">Версии</a><a href="./guide">Документация</a></nav>
+      <details class="mobile-menu"><summary>Меню</summary><nav aria-label="Основное меню"><a href="./#features">Возможности</a><a href="./channels">Подбор канала</a><a href="./changelog">Версии</a><a href="./guide">Документация</a></nav></details>
+      <a class="button primary compact" href="#install" aria-current="page">Прошивальщик</a>
+    </div>
+  </header>
+  <main class="shell subpage">
+    <section id="install" aria-labelledby="install-title">
+      <h1 id="install-title">Прошивка плат</h1>
+      <p class="lead">Открой эту страницу в Chrome или Edge на компьютере, подключи нужную плату USB-кабелем и выбери её порт.</p>
+      <p class="notice" id="installer-status" role="status">Загружается браузерный прошивальщик…</p>
+      <div class="boards">
+        <article class="card">
+          <div class="row"><h3>ESP32-C3 SuperMini</h3><span class="muted small" data-release="c3">1.2.5</span></div>
+          <p>Точка доступа, засечка кругов, калибровка и история гонок и тренировок.</p>
+          <div class="actions">
+            <esp-web-install-button manifest="./firmware/c3.json">
+              <button class="button primary install" slot="activate">Прошить C3</button>
+              <span slot="unsupported">Нужен браузер с Web Serial</span>
+              <span slot="not-allowed">Открой страницу по HTTPS или на localhost</span>
+            </esp-web-install-button>
+
+
+          </div>
+        </article>
+        <article class="card">
+          <div class="row"><h3>ESP32-C5 SuperMini</h3><span class="muted small" data-release="c5">1.2.5</span></div>
+          <p>Приёмник 5,8 ГГц. UART на GPIO4/5. Образ для чипов C5 ревизии 1.x.</p>
+          <div class="actions">
+            <esp-web-install-button manifest="./firmware/c5.json">
+              <button class="button primary install" slot="activate">Прошить C5</button>
+              <span slot="unsupported">Нужен браузер с Web Serial</span>
+              <span slot="not-allowed">Открой страницу по HTTPS или на localhost</span>
+            </esp-web-install-button>
+
+          </div>
+        </article>
+      </div>
+
+      <p class="muted">При обновлении C3 оставь стирание флеш-памяти выключенным, чтобы сохранить настройки и историю. <a href="./guide#flash">Пошаговая инструкция</a></p>
+    </section>
+
+    <section class="serial-section" id="serial" aria-labelledby="serial-title">
+      <h2 id="serial-title">Serial C3</h2>
+      <div class="card serial-console">
+        <div class="serial-toolbar">
+          <div><h3>Консоль ESP32-C3</h3><p>115200 бод. Для просмотра загрузки открой порт и нажми RESET.</p></div>
+          <div class="actions">
+            <button type="button" class="button primary" id="serial-connect">Открыть порт</button>
+            <button type="button" class="button secondary" id="serial-clear">Очистить</button>
+          </div>
+        </div>
+        <p id="serial-status" class="console-status" role="status">Порт закрыт</p>
+        <pre id="serial-output" tabindex="0" aria-label="Логи ESP32-C3"></pre>
+      </div>
+      <nav class="serial-links" aria-label="Диагностика"><a href="./c5/">Сканер C5</a><a href="./c5/vtx/">Проверка VTX</a></nav>
+    </section>
+
+    <section id="wiring" aria-labelledby="after-title">
+      <h2 id="after-title">После прошивки</h2>
+      <div class="card guide-grid">
+        <div><h3>Подключение двух плат</h3><p>Соедини GPIO4 с GPIO4, GPIO5 с GPIO5 и GND с GND. На линиях UART — 3,3 В.</p></div>
+        <div><h3>Панель таймера</h3><p>Сеть <code>FPVZasechka-C3</code>, пароль <code>zasechka32</code>.</p><div class="actions"><a class="button secondary" href="http://192.168.4.1/">Открыть панель</a></div></div>
+      </div>
+    </section>
+  </main>
+  <footer class="shell site-footer">
+    <a class="wordmark" href="./"><img class="mark" src="./assets/mark.png?v=2" width="27" height="27" alt="">FPV<span>Zasechka</span></a>
+    <nav aria-label="Ссылки сайта"><a href="./guide">Руководство</a></nav>
+  </footer>
+</body>
+</html>

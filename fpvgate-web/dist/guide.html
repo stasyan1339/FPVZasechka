@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Руководство FPVZasechka. Прошивка, проводка C3/C5, калибровка RSSI, первая тренировка и диагностика.">
+  <link rel="icon" href="./assets/mark.png?v=2" type="image/png">
+  <link rel="stylesheet" href="./site.css">
+  <title>Документация — FPVZasechka</title>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell header-layout">
+      <a class="wordmark" href="./"><img class="mark" src="./assets/mark.png?v=2" width="32" height="32" alt="">FPV<span>Zasechka</span></a>
+      <nav class="desktop-nav" aria-label="Основное меню"><a href="./#features">Возможности</a><a href="./channels">Подбор канала</a><a href="./changelog">Версии</a><a href="./guide" aria-current="page">Документация</a></nav>
+      <details class="mobile-menu"><summary>Меню</summary><nav aria-label="Основное меню"><a href="./#features">Возможности</a><a href="./channels">Подбор канала</a><a href="./changelog">Версии</a><a href="./guide" aria-current="page">Документация</a></nav></details>
+      <a class="button primary compact" href="./tools#install">Прошить платы</a>
+    </div>
+  </header>
+  <main class="shell subpage">
+    <section>
+      <h1>От сборки до первого круга</h1>
+      <p class="lead">ESP32-C5 SuperMini принимает сигнал VTX. ESP32-C3 SuperMini ведёт хронометраж и сохраняет результаты. Для сборки нужны две платы, питание, соединительные провода и экранирующий корпус для C5.</p>
+      <nav aria-label="По руководству"><a href="#flash">Прошивка</a><a href="#wiring">Проводка</a><a href="#enclosure">Корпус STL</a><a href="#race">Первая тренировка</a><a href="#phonevisual">Подключение PhoneVisual</a><a href="#background">Фон RSSI</a><a href="#help">Диагностика</a></nav>
+    </section>
+
+    <section id="flash">
+      <h2>Прошивка и обновление</h2>
+      <div class="boards">
+        <article class="card"><h3>Первая установка</h3><p>Открой <a href="./tools#install">прошивальщик</a> в Chrome или Edge, подключи плату и выбери C3 или C5. При необходимости подключись с зажатой BOOT.</p></article>
+        <article class="card"><h3>Обновление C3</h3><p>Выбери «Прошить C3». Если прошивальщик предложит стереть флеш-память, оставь эту опцию выключенной. Так сохранятся настройки и история.</p></article>
+      </div>
+    </section>
+
+    <section id="wiring">
+      <h2>Проводка</h2>
+      <div class="card guide-grid">
+        <div>
+          <h3>UART 921600, 8N1</h3>
+          <table class="wiring"><thead><tr><th scope="col">ESP32-C3</th><th scope="col">ESP32-C5</th></tr></thead><tbody>
+            <tr><td>GPIO4 · TX</td><td>GPIO4 · RX</td></tr>
+            <tr><td>GPIO5 · RX</td><td>GPIO5 · TX</td></tr>
+            <tr><td>GND</td><td>GND</td></tr>
+            <tr><td>5V (при общем питании)</td><td>5V (при общем питании)</td></tr>
+          </tbody></table>
+          <p>Соединяй платы при выключенном питании. Используй короткие провода. Сигнальные линии UART работают на 3,3 В.</p>
+        </div>
+        <div><h3>Wi‑Fi панели</h3><p>Сеть <code>FPVZasechka-C3</code><br>Пароль <code>zasechka32</code></p><div class="actions"><a class="button secondary" href="http://192.168.4.1/">Открыть 192.168.4.1</a></div></div>
+      </div>
+    </section>
+
+    <section id="power">
+      <h2>Питание и корпус приёмника</h2>
+      <div class="boards">
+        <article class="card">
+          <h3>Один источник 5 В на две платы</h3>
+          <p>Если на обеих платах выведен контакт <code>5V</code> или <code>VBUS</code>, соедини 5V с 5V и GND с GND. Для питания через USB одной платы проверь, что на её контакте 5V действительно появляется напряжение от USB. Подключи питание только к этой плате и используй источник, рассчитанный на обе платы.</p>
+          <p>Если питаешь платы раздельно по USB, оставь между ними GPIO4, GPIO5 и GND, а провод 5V убери. Не подавай 5 В на GPIO или контакт 3V3.</p>
+        </article>
+        <article class="card">
+          <h3>Экранирующая коробка для C5</h3>
+          <p>Для засечки у ворот отдельная внешняя антенна не обязательна, если C5 в твоей сборке даёт отчётливый пик RSSI при пролёте. Помести C5 в металлическую коробку или распечатай пластиковую и оберни её фольгой снаружи. Держи фольгу и металл подальше от контактов платы. C3 оставь снаружи, чтобы коробка не экранировала Wi-Fi панели.</p>
+          <p>Поставь коробку рядом с воротами. Если в закрытой коробке пропадает и сам пик пролёта, оставь небольшое окно в экране со стороны траектории и повтори калибровку.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="enclosure">
+      <h2>Корпус для 3D-печати</h2>
+      <p class="lead">Скачай STL основания и крышки и открой их в слайсере. Для сборки понадобятся четыре винта M3×19 мм.</p>
+      <div class="boards enclosure-grid">
+        <article class="card enclosure-card">
+          <img src="./assets/enclosure/base_builtin.webp" width="720" height="470" loading="lazy" alt="Предпросмотр STL основания с боковым вырезом и четырьмя стойками">
+          <h3>Основание</h3><span class="muted small">52 × 32 × 20 мм</span>
+          <a class="button secondary" href="./assets/enclosure/base_builtin.stl" download>Скачать основание · STL</a>
+        </article>
+        <article class="card enclosure-card">
+          <img src="./assets/enclosure/lid.webp" width="720" height="470" loading="lazy" alt="Предпросмотр STL внутренней стороны крышки с отверстиями под винты">
+          <h3>Крышка</h3><span class="muted small">52 × 32 × 3,2 мм</span>
+          <a class="button secondary" href="./assets/enclosure/lid.stl" download>Скачать крышку · STL</a>
+        </article>
+      </div>
+      <figure class="enclosure-photos">
+        <div class="boards">
+          <img src="./assets/enclosure/assembled-1.webp" width="1200" height="904" loading="lazy" alt="Собранная FPVZasechka со стороны USB-разъёма">
+          <img src="./assets/enclosure/assembled-2.webp" width="1200" height="904" loading="lazy" alt="Собранная FPVZasechka с противоположной стороны">
+        </div>
+        <figcaption class="muted small">Фотографии реального устройства, обработанные с помощью ИИ.</figcaption>
+      </figure>
+    </section>
+
+    <section id="race">
+      <h2>Калибровка и первая тренировка</h2>
+      <ol class="guide-list">
+        <li>В «Калибровке» укажи имена и каналы. Аналоговые сетки и HDZero R1–R8, L1–L8, E1, F1, F2, F4 доступны для выбора.</li>
+        <li>Выбери пилота и измерь фон по инструкции ниже. Затем нажми «Начать пролёты», сделай 3–5 проходов через ворота, рассчитай и примени пороги.</li>
+        <li>Задай длительность, минимальное время круга и лимит. Первый круг начинается у первых ворот и заканчивается при следующем пролёте. Если включить «Учитывать holeshot», время от старта до первых ворот появится отдельной строкой.</li>
+        <li>Включи звук в панели и нажми «Старт». Сигналы сопровождают три секунды перед стартом, три секунды перед финишем а также старт и финиш.</li>
+        <li>Открой «Историю», чтобы посмотреть круги, добавить название и заметку или скачать CSV.</li>
+      </ol>
+    </section>
+
+    <section id="phonevisual">
+      <h2>Подключение PhoneVisual</h2>
+      <p>PhoneVisual выводит таймер и результаты пилота поверх видео. С ESP32-C3 он связывается по Wi-Fi.</p>
+      <p>Для приёма видео нужен Wi-Fi-адаптер на <strong>Realtek RTL8812BU с USB 3.0</strong>. Все функции PhoneVisual тестировались на <strong>TP-Link Archer T3U Plus</strong> (USB ID <code>2357:0138</code>). Можно использовать другую модель с тем же чипом, если её USB ID есть в списке на <a href="https://pvisual.fpvs.workers.dev/">сайте PhoneVisual</a>. На ПК подключи адаптер к порту USB 3.0, на Android используй USB-C OTG с поддержкой USB 3.0.</p>
+      <ol>
+        <li>Обнови C3 до версии 1.2.5 через <a href="./tools#install">прошивальщик</a>. Для сохранения настроек и истории выбери обновление без стирания.</li>
+        <li>Подключи телефон или ПК к Wi-Fi засечки. Открой панель C3 по адресу <a href="http://192.168.4.1/">192.168.4.1</a>, добавь пилотов, укажи каналы их видеопередатчиков и откалибруй RSSI.</li>
+      </ol>
+      <div class="boards">
+        <article class="card">
+          <h3>Приложение на Android</h3>
+          <p>Установи APK с <a href="https://pvisual.fpvs.workers.dev/">сайта PhoneVisual</a> и разреши приложению доступ к USB-приёмнику. В меню открой «Засечка», нажми «Подключить» и выбери пилота. В этой же вкладке можно задать формат и время гонки, включить звуковые сигналы и нажать «Старт гонки» или «Стоп гонки».</p>
+        </article>
+        <article class="card">
+          <h3>В браузере на ПК</h3>
+          <p>Открой <a href="https://pvisual.fpvs.workers.dev/">PhoneVisual</a> в Chrome или Edge на ПК. Если Wi-Fi засечки без интернета, загрузи страницу заранее и оставь её открытой при переключении сети. Нажми «Подключить USB», затем «Подключить засечку», разреши доступ к локальной сети и выбери пилота. Выбери тип гонки, задай время и нажми «Старт гонки» прямо в PhoneVisual. Если кнопки управления недоступны, обнови C3 через веб-прошивальщик.</p>
+        </article>
+      </div>
+      <p>Если нужен клип с оверлеем, включи автосохранение DVR перед стартом. В режиме «Больше кругов за время» можно выбрать число лучших кругов подряд. После финиша PhoneVisual покажет, какие круги попали в сохранённый клип.</p>
+    </section>
+
+    <section id="race-video" aria-labelledby="race-video-title">
+      <h2 id="race-video-title">Засечка в работе</h2>
+      <figure class="race-video">
+        <video controls playsinline preload="none" width="1920" height="1080" poster="./assets/demo/race-1214.png" aria-describedby="race-video-caption">
+          <source src="./assets/demo/race-1214.mp4" type="video/mp4">
+          <a href="./assets/demo/race-1214.mp4">Открыть видео демонстрации</a>
+        </video>
+        <figcaption class="muted" id="race-video-caption">Слева — DVR со шлема, справа — запись экрана FPVZasechka с таймером и кругами.</figcaption>
+      </figure>
+    </section>
+
+    <section id="background">
+      <h2>Как измерить фон RSSI</h2>
+      <p class="lead">Фон — уровень сигнала на канале пилота, когда его дрон находится вдали от ворот. В него могут входить и шум эфира, и слабый сигнал от самого дрона. Калибровка сравнивает фон с пиками на пролётах, чтобы подобрать пороги засечки.</p>
+      <ol class="guide-list">
+        <li>Установи C5 у ворот в готовой коробке. Выбери канал пилота и включи видеопередатчик дрона на мощности, с которой пилот будет летать.</li>
+        <li>Унеси дрон от ворот туда, где он обычно находится между пролётами. Нажми «Измерить фон». Пока идёт замер, около 4 секунд, держи дрон вдали и не пролетай через ворота на этом канале.</li>
+        <li>После замера сделай контрольные пролёты. На графике должны быть заметные пики на воротах и спад обратно к фону между пролётами.</li>
+      </ol>
+      <p>Измерь фон для каждого пилота. Повтори замер, если сменил канал, мощность VTX, положение или экран C5, либо перешёл на другую площадку.</p>
+    </section>
+
+    <section id="help">
+      <h2>Диагностика</h2>
+      <div class="faq">
+        <details><summary>Плата отсутствует в списке портов</summary><p>Проверь, что USB-кабель поддерживает данные. Закрой Serial и другие вкладки, которые могли занять порт. Для C5 с повреждённой дорожкой USB D+ нужно сначала восстановить доступ к загрузчику.</p></details>
+        <details><summary>В панели нет связи с C5</summary><p>Проверь GND и направление UART по таблице выше. Сигнал и версии обеих плат отображаются в шапке панели. В <a href="http://192.168.4.1/api/live">диагностике C3</a> доступны счётчики <code>gaps</code> и <code>bad</code>.</p></details>
+        <details><summary>Как открыть спектр или консоль C5?</summary><p>Останови гонку или тренировку, отсоедини UART между платами и перезапусти C5. Подключи C5 к компьютеру по USB, открой <a href="./c5/">сканер</a> и включи Advanced tools для консоли.</p></details>
+        <details><summary>Почему телефон сообщает, что в сети нет интернета?</summary><p>Точка доступа C3 раздаёт локальную панель, которая продолжает работать без интернета. Оставь подключение к её Wi‑Fi и открой 192.168.4.1 вручную.</p></details>
+      </div>
+    </section>
+  </main>
+  <footer class="shell site-footer">
+    <a class="wordmark" href="./"><img class="mark" src="./assets/mark.png?v=2" width="27" height="27" alt="">FPV<span>Zasechka</span></a>
+    <nav aria-label="Ссылки сайта"><a href="./tools">Прошивка</a></nav>
+  </footer>
+</body>
+</html>

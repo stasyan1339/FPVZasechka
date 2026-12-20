@@ -1,0 +1,266 @@
+const form = document.getElementById("release");
+const result = document.getElementById("result");
+const button = form.querySelector("button");
+const versions = document.getElementById("versions");
+const fields = form.elements;
+
+async function showVersions() {
+  const response = await fetch("/admi123n358128u8hg/versions");
+  if (!response.ok) return;
+  const versionsByBoard = await response.json();
+  versions.textContent = `C3 · ${versionsByBoard.c3}  /  C5 · ${versionsByBoard.c5}`;
+}
+
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  const file = fields.image.files[0];
+  if (!file || file.size > 4 * 1024 * 1024) {
+    result.textContent = "Выбери бинарник приложения размером до 4 МБ.";
+    return;
+  }
+  button.disabled = true;
+  result.textContent = "Проверка и публикация…";
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let data = "";
+    for (let offset = 0; offset < bytes.length; offset += 16384) {
+      data += String.fromCharCode(...bytes.subarray(offset, offset + 16384));
+    }
+    const headers = { "Content-Type": "application/json" };
+    if (fields.password) headers.Authorization = "Bearer " + fields.password.value;
+    const response = await fetch("/admi123n358128u8hg/publish", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ board: fields.board.value, version: fields.version.value.trim(), notes: fields.notes.value, image: btoa(data) }),
+    });
+    const output = await response.json();
+    if (!response.ok) throw new Error(output.error);
+    result.textContent = `Опубликовано: ${output.board.toUpperCase()} ${output.version}`;
+    fields.image.value = "";
+    fields.notes.value = "";
+    await showVersions();
+  } catch (error) {
+    result.textContent = error.message || "Публикация не удалась.";
+  } finally {
+    button.disabled = false;
+  }
+});
+showVersions().catch(() => {});
+
+if (!fields.password) {
+  const panel = document.getElementById("cloud-admin");
+  const modeButtons = [...document.querySelectorAll("[data-site-mode]")];
+  const siteStatus = document.getElementById("site-status");
+  const training = document.getElementById("training-form");
+  const save = training.querySelector('[value="publish"]');
+  const check = training.querySelector('[value="check"]');
+  const feedback = document.getElementById("training-status");
+  const preview = document.getElementById("training-preview");
+  const endpoint = "/admi123n358128u8hg";
+  let siteMode;
+  let checkedPayload;
+
+  async function adminRequest(path, payload) {
+    const response = await fetch(endpoint + path, payload === undefined ? undefined : {
+      method: "POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify(payload),
+    });
+    const output = await response.json();
+    if (!response.ok) throw new Error(output.error || "Запрос не выполнен.");
+    return output;
+  }
+
+  const list = document.getElementById("admin-training-list");
+  const listStatus = document.getElementById("training-list-status");
+
+  const placeFilter = document.getElementById("training-place-filter");
+  const dateFilter = document.getElementById("training-date-filter");
+  let published = [];
+
+  const durationText = ms => (ms / 1000).toFixed(3) + " с";
+
+  function renderTrainings() {
+    const places = [...new Set(published.map(item => item.place || ""))].sort((a,b) => a.localeCompare(b,"ru"));
+    const place = places.includes(placeFilter.value) ? placeFilter.value : places[0];
+    placeFilter.replaceChildren(...places.map(value => new Option(value || "Без локации", value)));
+    if (place !== undefined) placeFilter.value = place;
+    placeFilter.disabled = !places.length;
+    const atPlace = published.filter(item => (item.place || "") === place);
+    const dates = [...new Set(atPlace.map(item => item.date))];
+    const day = dates.includes(dateFilter.value) ? dateFilter.value : dates[0];
+    dateFilter.replaceChildren(...dates.map(value => new Option(value.split("-").reverse().join("."), value)));
+    if (day) dateFilter.value = day;
+    dateFilter.disabled = !dates.length;
+    document.getElementById("training-places").replaceChildren(...places.filter(Boolean).map(value => new Option(value)));
+    const items = atPlace.filter(item => item.date === day);
+    list.replaceChildren(...items.map(item => {
+        const row = document.createElement("li");
+        const info = document.createElement("div");
+        const title = document.createElement("strong");
+        title.textContent = item.name;
+        const date = document.createElement("small");
+        date.textContent = item.date.split("-").reverse().join(".") + (item.place ? " · " + item.place : "");
+        info.append(title,date);
+        if (item.durations?.length) {
+          const duration = document.createElement("small");
+          duration.textContent = "Время вылета: " + item.durations.map(durationText).join(" / ");
+          info.append(duration);
+        }
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "button secondary compact admin-delete";
+        remove.textContent = "Удалить";
+        remove.setAttribute("aria-label", "Удалить тренировку «" + item.name + "»");
+        remove.onclick = async () => {
+          if (!window.confirm("Удалить тренировку «" + item.name + "» и её результаты?")) return;
+          remove.disabled = true;
+          try {
+            await adminRequest("/training/delete", {id:item.id});
+            await loadTrainings();
+            listStatus.textContent = "Тренировка удалена.";
+          } catch (error) {
+            listStatus.textContent = error.message;
+            remove.disabled = false;
+          }
+        };
+        row.append(info,remove);
+        return row;
+      }));
+    listStatus.textContent = published.length ? "" : "Пока ничего не опубликовано.";
+  }
+
+  placeFilter.onchange = () => { dateFilter.value = ""; renderTrainings(); };
+  dateFilter.onchange = renderTrainings;
+  async function loadTrainings() {
+    try {
+      published = await adminRequest("/training");
+      renderTrainings();
+    } catch (error) {
+      listStatus.textContent = error.message;
+    }
+  }
+
+  function showState(data) {
+    siteMode = data.mode;
+    siteStatus.dataset.state = siteMode === "live" ? "live" : "off";
+    siteStatus.textContent = {
+      live:"Сайт включён",
+      rotorhazard:"Доступен /rotorhazard. Остальные публичные страницы отдают 502.",
+      off:"Сайт выключен. Все публичные страницы отдают 502.",
+    }[siteMode];
+    for (const button of modeButtons) {
+      const selected = button.dataset.siteMode === siteMode;
+      button.disabled = selected;
+      button.setAttribute("aria-pressed", String(selected));
+    }
+  }
+
+  panel.hidden = false;
+  loadTrainings();
+  adminRequest("/site-state").then(showState).catch(error => { siteStatus.textContent = error.message; });
+  for (const button of modeButtons) button.onclick = async () => {
+    for (const control of modeButtons) control.disabled = true;
+    try {
+      showState(await adminRequest("/site-state", {mode:button.dataset.siteMode}));
+    } catch (error) {
+      showState({mode:siteMode});
+      siteStatus.textContent = error.message;
+    }
+  };
+
+  const formatFields = document.getElementById("training-format-fields");
+  const formatInfo = document.getElementById("training-format-info");
+  const formatNames = ["", "Больше кругов за время", "Лучший круг за N кругов",
+    "Сумма времени N кругов", "Лучший круг за время"];
+  function displayCsvFormat(mode, target) {
+    formatInfo.hidden = false;
+    const timed = mode === 1 || mode === 4;
+    const minutes = Math.floor(target / 60);
+    const seconds = target % 60;
+    const duration = [minutes ? minutes + " мин" : "", seconds || !minutes ? seconds + " с" : ""].filter(Boolean).join(" ");
+    formatInfo.textContent = formatNames[mode] + " · " + (timed ? duration : target + " кр.");
+  }
+  function toggleManualFormat(visible) {
+    formatFields.hidden = formatFields.disabled = !visible;
+  }
+  training.elements.csv.onchange = async () => {
+    const files = [...training.elements.csv.files];
+    toggleManualFormat(false);
+    formatInfo.hidden = true;
+    if (!files.length) return;
+    try {
+      const prefixes = await Promise.all(files.map(file => file.slice(0,128).text()));
+      if (files.length !== training.elements.csv.files.length ||
+          files.some((file,i) => training.elements.csv.files[i] !== file)) return;
+      const metadata = prefixes.map(prefix => prefix.match(/^\uFEFF?FPVZasechka;1;([1-4]);(\d+)(?:\r?\n|$)/)).find(Boolean);
+      if (metadata) displayCsvFormat(Number(metadata[1]), Number(metadata[2]));
+      else toggleManualFormat(true);
+    } catch (error) {
+      feedback.textContent = error.message;
+    }
+  };
+
+  function showTrainingFormat(resetValue = false) {
+    const timed = ["1","4"].includes(training.elements.formatMode.value);
+    document.getElementById("training-target-label").textContent = timed ? "Длительность, с" : "Количество кругов";
+    training.elements.target.max = timed ? 3600 : 128;
+    if (resetValue) training.elements.target.value = timed ? 90 : 5;
+  }
+  training.elements.formatMode.onchange = () => showTrainingFormat(true);
+  showTrainingFormat();
+
+  training.addEventListener("input", () => {
+    checkedPayload = undefined;
+    save.disabled = true;
+    preview.replaceChildren();
+    feedback.textContent = "";
+  });
+  training.addEventListener("submit", async event => {
+    event.preventDefault();
+    const publishing = event.submitter?.value === "publish";
+    const files = [...training.elements.csv.files];
+    if (publishing && !checkedPayload) return;
+    if (!files.length || files.length > 32 || files.reduce((size,file) => size + file.size, 0) > 240000) {
+      feedback.textContent = "Выбери от 1 до 32 CSV, всего до 240 КБ.";
+      return;
+    }
+    const selected = Object.fromEntries(new FormData(training));
+    delete selected.csv;
+    check.disabled = save.disabled = true;
+    for (const field of training.querySelectorAll("input,textarea")) field.disabled = true;
+    try {
+      const csv = publishing ? checkedPayload.csv : await Promise.all(files.map(file => file.text()));
+      if (!publishing && !selected.formatMode && !csv.some(file => file.replace(/^\uFEFF/,"").startsWith("FPVZasechka;"))) {
+        toggleManualFormat(true);
+        throw new Error("Укажи формат гонки для этого CSV.");
+      }
+      const payload = publishing ? checkedPayload : {
+        ...selected,
+        ...(selected.formatMode ? {formatMode:Number(selected.formatMode), target:Number(selected.target)} : {}),
+        csv,
+      };
+      const result = await adminRequest(publishing ? "/training" : "/training/check", payload);
+      checkedPayload = publishing ? undefined : payload;
+      if (result.formatMode) displayCsvFormat(result.formatMode,result.target);
+      feedback.textContent = publishing ? "Результат опубликован." : "CSV проверен. Сверь круги перед публикацией.";
+      preview.replaceChildren(...result.results.map(pilot => {
+        const row = document.createElement("p");
+        row.textContent = (pilot.place === null ? "Не финишировал · " : pilot.place + " место · ") + pilot.pilot + " · канал " + pilot.channel + " · " + pilot.laps.length +
+          " кр. · лучший " + durationText(pilot.best) +
+          " · сумма кругов " + durationText(pilot.total) +
+          " · время вылета " + (pilot.elapsed === undefined ? "не записано в CSV" : durationText(pilot.elapsed));
+        return row;
+      }));
+      if (publishing) { training.reset(); showTrainingFormat(); toggleManualFormat(false); formatInfo.hidden = true; await loadTrainings(); }
+    } catch (error) {
+      checkedPayload = undefined;
+      preview.replaceChildren();
+      feedback.textContent = error.message;
+    } finally {
+      check.disabled = false;
+      save.disabled = !checkedPayload;
+      for (const field of training.querySelectorAll("input,textarea")) field.disabled = false;
+    }
+  });
+}

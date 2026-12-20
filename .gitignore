@@ -1,0 +1,13 @@
+.pio/
+.wrangler/
+.site-cache/
+node_modules/
+__pycache__/
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+*.log
+*.key
+*.pem
+platformio_local*.ini

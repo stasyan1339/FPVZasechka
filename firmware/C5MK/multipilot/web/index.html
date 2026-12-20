@@ -1,0 +1,1884 @@
+<!DOCTYPE html>
+<!-- FPVGate C5MK live dashboard. Published at https://c5mk.fpvgate.xyz from
+     this file (.github/workflows/dashboard.yml); it also works opened straight
+     from disk. Uses Web Serial on desktop or WebUSB on Android over HTTPS.
+     Everything runs in the
+     page: no server, nothing sent anywhere. Frame format: multipilot/src/frame.h;
+     console commands: `help` on the C5. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111317">
+<title>5.8 GHz FPV spectrum and signal dashboard for 8 pilots | FPVGate C5MK</title>
+<meta name="description" content="Watch up to eight FPV video transmitters live in your browser with an ESP32-C5 receiver: RSSI per pilot, spectrum, waterfall and VTX check. Free, open source, no install.">
+<link rel="canonical" href="https://c5mk.fpvgate.xyz/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="FPVGate C5MK">
+<meta property="og:title" content="5.8 GHz FPV spectrum and signal dashboard for 8 pilots | FPVGate C5MK">
+<meta property="og:description" content="Watch up to eight FPV video transmitters live in your browser with an ESP32-C5 receiver: RSSI per pilot, spectrum, waterfall and VTX check. Free, open source, no install.">
+<meta property="og:url" content="https://c5mk.fpvgate.xyz/">
+<meta property="og:image" content="https://c5mk.fpvgate.xyz/assets/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://c5mk.fpvgate.xyz/assets/social-preview.png">
+<link rel="icon" href="assets/fpvgate-logo.png" type="image/png">
+<style>
+  :root {
+    --bg: #111317; --panel: #191c21; --panel2: #1f232a; --line: #2a2f37; --line2: #353b45;
+    --text: #e8eaee; --soft: #b9bfc9; --muted: #8a919c; --accent: #3987e5; --accent-dim: #1d3a5c;
+    --ok: #3dbb7c; --warn: #d9a33a; --bad: #e05d5d;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--accent); }
+  button, select, input { font: inherit; font-size: 16px; color: var(--text); background: var(--panel2); border: 1px solid var(--line2);
+    border-radius: 10px; padding: 8px 12px; min-height: 44px; max-width: 100%; }
+  button { cursor: pointer; }
+  button:hover:not(:disabled) { border-color: #4a5260; background: #262b33; }
+  button:disabled, input:disabled, select:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.primary:hover:not(:disabled) { background: #4b95ec; }
+  button.on { background: var(--accent-dim); border-color: var(--accent); }
+  .btn-link { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; text-decoration: none; color: var(--text); border: 1px solid var(--line2); border-radius: 10px; padding: 8px 12px; font-size: 14px; }
+  .btn-link:hover { border-color: #4a5260; background: #262b33; }
+  input[type=number] { width: 72px; }
+
+  header.top { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    padding: 10px 18px; background: rgba(17,19,23,.94); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); }
+  .brand b { font-size: 17px; letter-spacing: .02em; }
+  .brand .sub { color: var(--muted); font-size: 13px; }
+  .conn { display: flex; align-items: center; gap: 8px; color: var(--soft); font-size: 13px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #555c66; flex: none; }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 0 3px rgba(61,187,124,.18); }
+  .dot.busy { background: var(--warn); }
+  .tag { font-size: 12px; color: var(--soft); border: 1px solid var(--line2); border-radius: 999px; padding: 1px 8px; }
+  .tag:empty { display: none; }
+  .spacer { flex: 1; }
+  .switch { display: inline-flex; align-items: center; gap: 7px; color: var(--soft); font-size: 13px; cursor: pointer; user-select: none; }
+  .switch input { appearance: none; width: 32px; height: 18px; border-radius: 9px; background: #3a414c; position: relative; padding: 0; border: 0; cursor: pointer; }
+  .switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #c9ced6; transition: left .12s; }
+  .switch input:checked { background: var(--accent); }
+  .switch input:checked::after { left: 16px; background: #fff; }
+
+  main { max-width: 1320px; margin: 0 auto; padding: 20px 24px 32px; display: grid; gap: 20px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px; min-width: 0; }
+  .ph { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .ph h2 { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--soft); }
+  .ph .sub { color: var(--muted); font-size: 12px; letter-spacing: .04em; text-transform: uppercase; }
+  .ph .tools { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .ph label { color: var(--muted); font-size: 12px; display: inline-flex; gap: 5px; align-items: center; }
+  .notice { border-radius: 8px; padding: 9px 12px; font-size: 13px; background: #2a2316; border: 1px solid #5a4823; color: #f1d9a3; }
+  .notice.err { background: #2c1717; border-color: #6a2a2a; color: #f4b9b9; }
+  .notice:empty { display: none; }
+
+  /* Getting started */
+  .intro { display: grid; grid-template-columns: 1.1fr .9fr; gap: 26px; padding: 26px 28px; }
+  .intro h1 { margin: 0 0 6px; font-size: 26px; }
+  .intro p.lead { margin: 0 0 18px; color: var(--soft); max-width: 60ch; }
+  .steps { list-style: none; margin: 0 0 20px; padding: 0; display: grid; gap: 12px; }
+  .steps li { display: grid; grid-template-columns: 30px 1fr; gap: 10px; }
+  .steps .n { width: 26px; height: 26px; border-radius: 50%; background: var(--accent-dim); color: #cfe3fb; display: grid; place-items: center; font-weight: 700; font-size: 13px; }
+  .steps b { display: block; }
+  .steps span { color: var(--muted); font-size: 13px; }
+  .intro .side { border-left: 1px solid var(--line); padding-left: 24px; color: var(--soft); font-size: 13px; }
+  .intro .side h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .intro .side ul { margin: 0 0 16px; padding-left: 18px; }
+  .intro .side li { margin-bottom: 5px; }
+  .big-connect { font-size: 15px; padding: 9px 22px; }
+  .intro .compat { margin: 12px 0 0; color: var(--soft); font-size: 13px; line-height: 1.6; }
+  .intro .compat small { display: block; color: var(--muted); font-size: inherit; }
+  .intro .feature-list { list-style: none; padding: 0; display: grid; gap: 14px; }
+  .intro .feature-list li { margin: 0; }
+  .intro .feature-list b { display: block; color: var(--text); margin-bottom: 3px; }
+  .intro .help { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 8px; }
+  .intro .help summary { cursor: pointer; min-height: 44px; padding: 10px 0; color: var(--soft); }
+  .intro .help ul { margin: 4px 0 14px; padding-left: 18px; color: var(--muted); font-size: 13px; }
+  .intro .help li { margin: 8px 0; }
+  .intro .privacy { color: var(--muted); margin: 18px 0 0; font-size: 13px; }
+  @media (max-width: 900px) { .intro { grid-template-columns: 1fr; } .intro .side { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 18px; } }
+
+  /* Channel cards */
+  /* auto-fit: eight cards share one row on a wide screen instead of leaving an empty slot */
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 10px; }
+  .card { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 11px 8px; min-width: 0; }
+  .card.hidden { opacity: .4; }
+  .card .top { display: flex; align-items: center; gap: 7px; }
+  .card .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+  .card .name { font-weight: 700; }
+  .card .top input { margin-left: auto; accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; }
+  .card .mhz { color: var(--muted); font-size: 12px; }
+  .card .val { font: 700 25px/1.15 var(--mono); margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .card .val small { font: 400 12px system-ui, sans-serif; color: var(--muted); margin-left: 3px; }
+  .card .bar { height: 5px; border-radius: 3px; background: #2b3039; margin: 6px 0 8px; overflow: hidden; }
+  .card .bar i { display: block; height: 100%; width: 0; border-radius: 3px; }
+  .card dl { display: grid; grid-template-columns: 1fr auto; gap: 1px 8px; margin: 0; font-size: 12px; }
+  .card dt { color: var(--muted); }
+  .card dd { margin: 0; text-align: right; font-family: var(--mono); color: var(--soft); white-space: nowrap; }
+  .card dt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .flags { min-height: 20px; margin-top: 5px; display: flex; gap: 4px; flex-wrap: wrap; }
+  .chip { font-size: 11px; border-radius: 999px; padding: 0 7px; border: 1px solid; }
+  .chip.bad { color: #f4b9b9; border-color: #6a2a2a; background: #2c1717; }
+  .chip.warn { color: #f1d9a3; border-color: #5a4823; background: #2a2316; }
+  .card canvas.spark { width: 100%; height: 34px; display: block; margin-top: 4px; background: transparent; }
+  .health { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  .health .stat b { font-family: var(--mono); font-weight: 600; color: var(--soft); margin-left: 5px; }
+  .health .stat.warn b { color: var(--warn); } .health .stat.bad b { color: var(--bad); }
+
+  .chartwrap { position: relative; }
+  canvas { width: 100%; display: block; }
+  #chart { height: 300px; } #wf { height: 340px; } #spec { height: 260px; }
+  .tip { position: absolute; pointer-events: none; background: #0c0e11; border: 1px solid var(--line2); border-radius: 6px; padding: 5px 8px;
+    display: none; white-space: nowrap; font-size: 12px; z-index: 2; }
+  .tip .sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 1100px) { .grid2 { grid-template-columns: 1fr; } }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 9px; }
+  .row label { color: var(--muted); font-size: 12px; display: inline-flex; gap: 6px; align-items: center; }
+  #log { white-space: pre-wrap; height: 230px; overflow: auto; background: #0c0e11; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px;
+    font: 12px/1.4 var(--mono); color: var(--soft); }
+  #log .me { color: #7db6f2; } #log .err { color: var(--bad); }
+  table.ir { border-collapse: collapse; margin-top: 8px; font-size: 12px; }
+  table.ir td, table.ir th { padding: 1px 12px 1px 0; text-align: right; font-family: var(--mono); }
+  table.ir th { color: var(--muted); font-weight: normal; font-family: inherit; }
+  .dim { color: var(--muted); }
+  body:not(.advanced) .adv { display: none !important; }
+  /* The VTX check: finding, result and power on the left, the channel grid on
+     the right, when there's room. */
+  @media (min-width: 1000px) {
+    #vtxMount.vx { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start;
+      grid-template-areas: "find grid" "notice grid" "result grid" "power grid" ". grid"; }
+    #vtxMount [data-k="find"] { grid-area: find; }
+    #vtxMount [data-k="notice"] { grid-area: notice; }
+    #vtxMount [data-k="result"] { grid-area: result; }
+    #vtxMount [data-k="gridbox"] { grid-area: grid; }
+    #vtxMount [data-k="power"] { grid-area: power; }
+  }
+  [hidden] { display: none !important; }
+
+  /* Channel editor */
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line2); border-radius: 12px; padding: 18px 20px; width: min(980px, 96vw); }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog h3 { margin: 0 0 4px; font-size: 17px; }
+  dialog p { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+  .ed-presets { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; align-items: center; }
+  .ed-presets span { color: var(--muted); font-size: 12px; margin-right: 2px; }
+  #edSvg { width: 100%; display: block; user-select: none; }
+  #edSvg .bandbtn { cursor: pointer; }
+  #edSvg .bandbtn:hover rect { stroke: #5a6270; }
+  #edSvg .ch { cursor: pointer; }
+  #edSvg .ch.off { cursor: not-allowed; }
+  .ed-foot { display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .ed-foot .count { color: var(--muted); font-size: 13px; margin-right: auto; }
+  footer { max-width: 1500px; margin: 0 auto; padding: 0 18px 26px; color: var(--muted); font-size: 12px; display: flex; gap: 16px; flex-wrap: wrap; }
+  footer a { color: var(--soft); }
+  /* Primary navigation and signal views stay compact; tools expand on demand. */
+  .app-nav { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .app-nav .current { border-color: var(--accent); background: var(--accent-dim); }
+  .app-nav .switch { margin-left: auto; min-height: 44px; }
+  .switch input { min-height: 0; }
+  .header-actions { display: flex; gap: 8px; margin-left: auto; flex-shrink: 0; }
+  main, #live, .intro > *, .ph > *, .tools, .row, .row label { min-width: 0; }
+  #live { display: flex; flex-direction: column; gap: 20px; }
+  #channelsSection { order: 0; } #spectrumSection { order: 1; } #historySection { order: 2; } #vtxSection { order: 3; }
+  #receiverTools { order: 4; } #captureSection { order: 5; }
+  body:not(.advanced) .card dl, body:not(.advanced) .health, body:not(.advanced) #btnLog { display: none; }
+  .card .flags { min-height: 0; }
+  .card .top input { min-height: 24px; width: 24px; height: 24px; }
+  .card-toggle { display: flex; align-items: center; justify-content: center; width: 44px; min-height: 44px; margin: -8px -8px -8px auto; cursor: pointer; }
+  .card-toggle input { margin: 0; }
+  .panel > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 12px; font-size: 16px; font-weight: 650; list-style: none; }
+  .panel > summary::after { content: "+"; margin-left: auto; font-size: 22px; color: var(--muted); }
+  .panel[open] > summary::after { content: "−"; }
+  .panel > summary::-webkit-details-marker { display: none; }
+  .panel > summary .sub { font-size: 13px; font-weight: 400; color: var(--muted); }
+  .panel[open] > summary { margin-bottom: 16px; }
+  .waterfall-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; border-top: 1px solid var(--line); margin: 16px 0 10px; padding-top: 14px; }
+  .waterfall-heading h3 { margin: 0; font-size: 14px; }
+  .waterfall-heading label { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+  .tool-link { margin-bottom: 12px; }
+  .row input:not([type=number]) { min-width: 0; }
+  #inPilots { width: min(100%, 320px); }
+  .chartwrap { min-width: 0; touch-action: pan-y; }
+  .tip { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .panel, details { scroll-margin-top: 110px; }
+  :focus-visible { outline: 2px solid #7db6f2; outline-offset: 3px; }
+  .ed-mobile { display: none; }
+  @media (max-width: 640px) {
+    header.top { gap: 8px; padding: max(10px, env(safe-area-inset-top)) 12px 10px; }
+    .brand .sub { display: none; }
+    header .conn { order: 3; width: 100%; flex-wrap: wrap; font-size: 12px; }
+    main { padding: 12px 12px calc(24px + env(safe-area-inset-bottom)); gap: 12px; }
+    .app-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 6px; }
+    .app-nav > .switch { margin-left: 0; min-width: 44px; justify-content: center; }
+    .advanced-label { display: none; }
+    .app-nav .btn-link, .app-nav button { font-size: 14px; padding: 8px; }
+    #live { gap: 12px; }
+    .panel { padding: 14px; border-radius: 14px; }
+    #spectrumSection { order: 0; } #channelsSection { order: 1; }
+    .ph { align-items: flex-start; gap: 8px; }
+    .ph .tools { margin-left: 0; width: 100%; gap: 8px; }
+    .ph .sub { text-transform: none; letter-spacing: 0; }
+    .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .card { padding: 10px; } .card .val { font-size: 23px; }
+    body:not(.advanced) .card .spark { display: none; }
+    #chart { height: 240px; } #wf { height: 280px; }
+    .intro { padding: 20px; gap: 20px; } .intro h1 { font-size: 25px; }
+    .intro .side { padding-top: 16px; }
+    .panel > summary .sub { display: none; }
+    .row label { flex-wrap: wrap; max-width: 100%; }
+    .row > input { width: 100%; }
+    #log { font-size: 11px; overflow-wrap: anywhere; }
+    #irTable { overflow-x: auto; }
+    .ed-foot > button { flex: 1; }
+    dialog { max-height: 90dvh; overflow-y: auto; padding: 16px; }
+    #edSvg { display: none; }
+    .ed-mobile { display: grid; gap: 12px; margin: 12px 0; }
+    .ed-mobile > label { display: grid; gap: 6px; color: var(--soft); }
+    .ed-channels { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .ed-channels button { min-height: 52px; text-align: left; }
+    .ed-foot { background: var(--panel); position: sticky; bottom: -16px; padding: 10px 0 16px; }
+    footer { padding: 0 12px 24px; gap: 12px; }
+  }
+</style>
+<link rel="stylesheet" href="brand.css">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "SoftwareApplication",
+ "name": "FPVGate C5MK",
+ "applicationCategory": "SportsApplication",
+ "operatingSystem": "ESP32-C5 firmware; Chrome or Edge (Web Serial), Chrome on Android (WebUSB)",
+ "description": "Open firmware that turns one ESP32-C5 into a multi-pilot 5.8 GHz FPV lap timing receiver: up to eight pilots at about 1000 RSSI readings per second each, native RotorHazard nodes over USB, and a browser lap timer.",
+ "url": "https://c5mk.fpvgate.xyz/",
+ "image": "https://c5mk.fpvgate.xyz/assets/social-preview.png",
+ "codeRepository": "https://github.com/LouisHitchcock/FPVGateC5MK",
+ "license": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+ "author": {
+  "@type": "Person",
+  "name": "Louis Hitchcock"
+ },
+ "isPartOf": {
+  "@type": "WebSite",
+  "name": "FPVGate",
+  "url": "https://fpvgate.xyz/"
+ },
+ "offers": {
+  "@type": "Offer",
+  "price": "0",
+  "priceCurrency": "USD"
+ },
+ "keywords": "FPV lap timer, ESP32-C5, RotorHazard, multi-pilot lap timing, 5.8 GHz RSSI, RX5808 alternative, drone racing timer"
+}
+</script>
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "FAQPage",
+ "mainEntity": [
+  {
+   "@type": "Question",
+   "name": "Receiver not appearing?\n        \n          Try another USB cable: some cables only provide power. Your phone must support USB devices.\n          Check that the C5 is powered and running C5MK firmware. It may appear as a USB JTAG/serial device in the picker.\n          Only one app or tab can use the receiver at a time. Disconnect it from other apps, then try again.\n          Open this site's HTTPS address and allow USB access when asked. Previously allowed receivers can reconnect automatically.\n        \n      \n      No account needed. Readings stay in your browser; nothing is uploaded.\n    \n    \n      What you can do\n      \n        Watch your pilots liveThe spectrum shows the signal on your selected channels. The large waterfall shows how those signals change over time, with the newest readings at the top.\n        Find and check a VTXOpen VTX check to find a video transmitter's channel, check its frequency and compare its power against a saved reference.\n        Time your lapsOpen Lap timer for practice or a race. Its live RSSI graphs help you tune detection: type entry / exit values or drag their handles.\n        Look across the bandOptional spectrum sweeps scan the supported 5180–5917 MHz range. Pilot history pauses during a sweep and resumes on your original channels when you stop.\n      \n      Signal levels are in receiver dB. Use changes and peaks to compare signals; these are not calibrated transmitter power readings.\n      Guides & firmware\n      \n        C5 radio guide and wiring\n        Using C5MK with RotorHazard\n        C5MK on GitHub\n      \n    \n  \n\n  \n    A live 5.8 GHz signal view for FPV\n    The C5MK dashboard shows what an ESP32-C5 receiver hears on up to eight FPV video channels at once. Each channel is measured about 1000 times a second, so you can watch pilots come and go on a waterfall, compare signal strength between quads, and spot interference before a race.\n    \n      \n        Features\n        \n          Up to eight pilot channels with live RSSI, peak hold and history\n          A waterfall of the last seconds of signal on every channel\n          Optional full-band spectrum sweeps from 5180 to 5917 MHz\n          VTX channel and relative power check\n          CSV signal recording, a receiver console and raw I/Q captures for tinkerers\n        \n      \n      \n        One receiver, several timers\n        \n          Browser lap timer for 1–4 pilots on a phone or laptop\n          RotorHazard: plug in over USB and get eight native nodes\n          FPVGate: the multi-pilot receiver for FPVGate's gate\n        \n      \n    \n    Questions\n    \n      What is C5MK?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Free, open firmware that uses the ESP32-C5's built-in 5 GHz Wi-Fi radio as an FPV video receiver. It hops between up to eight pilot channels and measures each about 1000 times a second, replacing a stack of RX5808 modules with one small board."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Which boards work?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "The Waveshare ESP32-C5-Zero and the Seeed Studio XIAO ESP32-C5 are tested. Any ESP32-C5 board needs a 5 GHz antenna fitted."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Which bands can it receive?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "5180 to 5917 MHz: Raceband, Fatshark, Boscam A and B, Lowband, and Boscam E apart from E7 and E8."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Are the signal levels in dBm?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "No. They're in receiver dB, which is ideal for comparing signals and spotting peaks but isn't a calibrated power reading."
+   }
+  }
+ ]
+}
+</script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="https://fpvgate.xyz/c5.html" title="FPVGate C5 radio">
+    <img class="brand-logo" src="assets/fpvgate-logo.png" alt="FPVGate" width="28" height="28">
+    <b>FPVGate <span class="product">C5MK</span></b><span class="sub">Live dashboard</span>
+  </a>
+  <div class="conn"><span class="dot" id="dot"></span><span id="connText">Not connected</span><span class="tag" id="modeTag"></span><span class="tag" id="radioTag"></span></div>
+  <div class="header-actions"><button id="btnConnect" class="primary">Connect</button>
+  <button id="btnDisconnect" hidden>Disconnect</button></div>
+</header>
+
+<main>
+  <nav class="app-nav" aria-label="Receiver tools">
+    <a class="btn-link current" href="./" aria-current="page">Signals</a>
+    <a class="btn-link" href="timer/">Lap timer</a>
+    <button id="btnVtx">VTX check</button>
+    <label class="switch" title="Scanner settings, console and raw captures"><input type="checkbox" id="advToggle" aria-label="Advanced tools"><span class="advanced-label">Advanced tools</span></label>
+  </nav>
+  <div class="notice" id="notice"></div>
+
+  <section class="panel intro" id="intro">
+    <div>
+      <h1>Connect your receiver</h1>
+      <p class="lead">Turn your phone or computer into a live view of your FPV signals. Plug in an FPVGate C5MK
+        receiver to watch up to eight pilot channels, check a video transmitter, or time your laps.</p>
+      <ol class="steps">
+        <li><span class="n">1</span><div><b>Have your C5 ready</b><span>Use an ESP32-C5 running <a href="https://fpvgate.xyz/c5.html#flasher" target="_blank" rel="noopener">C5MK firmware</a>, with a 5.8&nbsp;GHz antenna fitted.</span></div></li>
+        <li><span class="n">2</span><div><b>Plug it in with a USB data cable</b><span>Connect directly to your phone or computer. Close RotorHazard, serial monitors and other tabs using the receiver.</span></div></li>
+        <li><span class="n">3</span><div><b>Connect and choose your channels</b><span>Select the C5 in the browser's device picker. Once connected, use Edit channels to match your pilots' video frequencies.</span></div></li>
+      </ol>
+      <button class="primary big-connect" id="btnConnect2">Connect receiver</button>
+      <p class="compat">Use Chrome on Android, or Chrome / Edge on a computer.
+        <small>iPhone and iPad browsers cannot connect to this receiver over USB. On Android, allow the browser's USB access prompt.</small></p>
+      <div class="notice err" id="noSerial" hidden></div>
+      <details class="help">
+        <summary>Receiver not appearing?</summary>
+        <ul>
+          <li>Try another USB cable: some cables only provide power. Your phone must support USB devices.</li>
+          <li>Check that the C5 is powered and running C5MK firmware. It may appear as a USB JTAG/serial device in the picker.</li>
+          <li>Only one app or tab can use the receiver at a time. Disconnect it from other apps, then try again.</li>
+          <li>Open this site's HTTPS address and allow USB access when asked. Previously allowed receivers can reconnect automatically.</li>
+        </ul>
+      </details>
+      <p class="privacy">No account needed. Readings stay in your browser; nothing is uploaded.</p>
+    </div>
+    <div class="side">
+      <h3>What you can do</h3>
+      <ul class="feature-list">
+        <li><b>Watch your pilots live</b>The spectrum shows the signal on your selected channels. The large waterfall shows how those signals change over time, with the newest readings at the top.</li>
+        <li><b>Find and check a VTX</b>Open VTX check to find a video transmitter's channel, check its frequency and compare its power against a saved reference.</li>
+        <li><b>Time your laps</b>Open <a href="timer/">Lap timer</a> for practice or a race. Its live RSSI graphs help you tune detection: type entry / exit values or drag their handles.</li>
+        <li><b>Look across the band</b>Optional spectrum sweeps scan the supported 5180–5917&nbsp;MHz range. Pilot history pauses during a sweep and resumes on your original channels when you stop.</li>
+      </ul>
+      <p class="compat">Signal levels are in receiver dB. Use changes and peaks to compare signals; these are not calibrated transmitter power readings.</p>
+      <h3 style="margin-top:20px">Guides &amp; firmware</h3>
+      <ul>
+        <li><a href="https://fpvgate.xyz/c5.html" target="_blank" rel="noopener">C5 radio guide and wiring</a></li>
+        <li><a href="rotorhazard/">Using C5MK with RotorHazard</a></li>
+        <li><a href="https://github.com/LouisHitchcock/FPVGateC5MK" target="_blank" rel="noopener">C5MK on GitHub</a></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="panel about" id="about">
+    <h2>A live 5.8&nbsp;GHz signal view for FPV</h2>
+    <p>The C5MK dashboard shows what an ESP32-C5 receiver hears on up to eight FPV video channels at once. Each channel is measured about 1000 times a second, so you can watch pilots come and go on a waterfall, compare signal strength between quads, and spot interference before a race.</p>
+    <div class="cols">
+      <div>
+        <h3>Features</h3>
+        <ul>
+          <li>Up to eight pilot channels with live RSSI, peak hold and history</li>
+          <li>A waterfall of the last seconds of signal on every channel</li>
+          <li>Optional full-band spectrum sweeps from 5180 to 5917&nbsp;MHz</li>
+          <li>VTX channel and relative power check</li>
+          <li>CSV signal recording, a receiver console and raw I/Q captures for tinkerers</li>
+        </ul>
+      </div>
+      <div>
+        <h3>One receiver, several timers</h3>
+        <ul>
+          <li><a href="timer/">Browser lap timer</a> for 1–4 pilots on a phone or laptop</li>
+          <li><a href="rotorhazard/">RotorHazard</a>: plug in over USB and get eight native nodes</li>
+          <li><a href="https://fpvgate.xyz/" target="_blank" rel="noopener">FPVGate</a>: the multi-pilot receiver for FPVGate's gate</li>
+        </ul>
+      </div>
+    </div>
+    <h2>Questions</h2>
+    <details>
+      <summary>What is C5MK?</summary>
+      <p>Free, open firmware that uses the ESP32-C5's built-in 5&nbsp;GHz Wi-Fi radio as an FPV video receiver. It hops between up to eight pilot channels and measures each about 1000 times a second, replacing a stack of RX5808 modules with one small board.</p>
+    </details>
+    <details>
+      <summary>Which boards work?</summary>
+      <p>The Waveshare ESP32-C5-Zero and the Seeed Studio XIAO ESP32-C5 are tested. Any ESP32-C5 board needs a 5&nbsp;GHz antenna fitted.</p>
+    </details>
+    <details>
+      <summary>Which bands can it receive?</summary>
+      <p>5180 to 5917&nbsp;MHz: Raceband, Fatshark, Boscam A and B, Lowband, and Boscam E apart from E7 and E8.</p>
+    </details>
+    <details>
+      <summary>Are the signal levels in dBm?</summary>
+      <p>No. They're in receiver dB, which is ideal for comparing signals and spotting peaks but isn't a calibrated power reading.</p>
+    </details>
+  </section>
+
+  <div id="live" hidden>
+    <section class="panel" id="channelsSection">
+      <div class="ph">
+        <h2>Channels</h2><span class="sub" id="chanSub"></span>
+        <div class="tools">
+          <button id="btnEdit" class="needs" title="Choose which channels the C5 scans">Edit channels</button>
+          <button id="btnAll" title="Show every channel on the charts">All</button>
+          <button id="btnNone" title="Hide every channel from the charts">None</button>
+          <button id="btnLog" title="Save this session's log: connection events, commands and replies, and the link's health every second">Download log</button>
+        </div>
+      </div>
+      <div class="cards" id="cards"></div>
+      <div class="health">
+        <span class="stat" id="stRate">readings/s per pilot<b>-</b></span>
+        <span class="stat" id="stCycle">cycle ms<b>-</b></span>
+        <span class="stat" id="stGap">longest gap ms<b>-</b></span>
+        <span class="stat" id="stGain">gain<b>-</b></span>
+        <span class="stat" id="stSeq">records lost<b>0</b></span>
+        <span class="stat" id="stCrc">CRC errors<b>0</b></span>
+        <span class="stat" id="stDrops">dropped on C5<b>0</b></span>
+      </div>
+    </section>
+
+    <details class="panel" id="vtxSection">
+      <summary>VTX check<span class="sub" id="vtxSub">channel, frequency and power</span></summary>
+      <a class="btn-link tool-link" href="vtx/">Open VTX check on its own</a>
+      <div id="vtxMount"></div>
+    </details>
+
+    <details class="panel" id="historySection">
+      <summary>RSSI history<span class="sub">Compare pilot signals over time</span></summary>
+      <div class="ph">
+        <div class="tools">
+          <label>Show <select id="selSeries"><option value="filt">Smoothed</option><option value="raw">Raw</option><option value="both">Both</option></select></label>
+          <label>Scale <select id="selY"><option value="fixed">Fixed</option><option value="auto">Auto</option></select></label>
+          <button id="btnFloor" title="Store the current levels as each channel's floor; the cards then show the rise above it">Set floor</button>
+          <button id="btnRec" title="Record every reading to a CSV file">Record CSV</button>
+          <span id="recInfo" class="dim"></span>
+        </div>
+      </div>
+      <div class="chartwrap"><canvas id="chart"></canvas><div class="tip" id="tip"></div></div>
+    </details>
+
+    <section class="panel" id="spectrumSection">
+      <div class="ph"><h2>Live signals</h2><span class="sub">Your pilot channels, in real time</span></div>
+      <div id="spectrumMount"><p class="dim">Loading spectrum controls…</p></div>
+      <div class="waterfall-heading"><h3>Waterfall</h3>
+        <label>History <select id="selWindow"><option value="5">5 s</option><option value="10" selected>10 s</option><option value="30">30 s</option><option value="60">60 s</option></select></label>
+        <button id="btnPause">Pause</button></div>
+      <div class="chartwrap"><canvas id="wf"></canvas><div class="tip" id="wfTip"></div></div>
+      <p class="dim" id="waterfallHelp">Newest at top · tap a channel to inspect its signal.</p>
+    </section>
+
+    <div class="grid2 adv" id="receiverTools">
+      <section class="panel">
+        <div class="ph"><h2>Scanner</h2><span class="sub">applies until the C5 restarts</span></div>
+        <div class="row">
+          <label>Gain <input type="number" id="inGain" min="0" max="89" value="30" class="needs"></label>
+          <label>Settle µs <input type="number" id="inSettle" min="0" max="5000" value="100" class="needs"></label>
+          <label>Samples <select id="selN" class="needs"><option>512</option><option>1024</option><option selected>2048</option><option>4096</option></select></label>
+          <label>Smoothing α <input type="number" id="inAlpha" min="0.01" max="1" step="0.05" value="0.3" class="needs"></label>
+          <label>Bandwidth <select id="selBw" class="needs"><option value="1">Wide</option><option value="0">Narrow</option></select></label>
+          <button id="btnApply" class="needs">Apply</button>
+        </div>
+        <div class="row">
+          <button id="btnScan" class="needs">Stop scanning</button>
+          <button class="needs cmd" data-cmd="status">status</button>
+          <button class="needs cmd" data-cmd="timer">timer</button>
+          <button class="needs cmd" data-cmd="cmp 100">cmp 100</button>
+          <button class="needs cmd" data-cmd="regs">regs</button>
+          <button class="needs cmd" data-cmd="help">help</button>
+        </div>
+        <div class="row">
+          <label>Channel list <input id="inPilots" size="34" placeholder="MHz, comma separated: 5658,5695,5732" class="needs"></label>
+          <button id="btnPilots" class="needs">Set</button>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="ph"><h2>Console</h2><div class="tools"><button id="btnClear">Clear</button></div></div>
+        <div id="log"></div>
+        <div class="row" style="margin:8px 0 0">
+          <input id="inCmd" style="flex:1" placeholder="Command, e.g. help" class="needs">
+          <button id="btnSend" class="needs">Send</button>
+        </div>
+      </section>
+    </div>
+
+    <section class="panel adv" id="captureSection">
+      <div class="ph"><h2>Raw capture</h2><span class="sub">x = RF offset from the LO, inversion corrected</span>
+        <div class="tools">
+          <label>LO MHz <input type="number" id="inLo" value="5870" min="5100" max="5950" class="needs"></label>
+          <label>Samples <select id="selCapN" class="needs"><option>2048</option><option selected>4096</option><option>8192</option></select></label>
+          <button id="btnCapture" class="needs">Capture</button>
+          <button id="btnCapPilot" class="needs" title="LO 10 MHz below the first visible channel">LO = channel − 10</button>
+        </div>
+      </div>
+      <div id="capInfo" class="dim" style="font-size:12px;margin-bottom:6px"></div>
+      <div class="chartwrap"><canvas id="spec"></canvas><div class="tip" id="specTip"></div></div>
+      <div id="irTable"></div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <span>FPVGate C5MK live dashboard · runs in your browser, nothing is uploaded</span>
+  <a href="timer/">Lap timer</a>
+  <a href="vtx/">VTX check</a>
+  <a href="rotorhazard/">RotorHazard</a>
+  <a href="https://fpvgate.xyz" target="_blank" rel="noopener">fpvgate.xyz</a>
+  <a href="https://github.com/LouisHitchcock/FPVGateC5MK" target="_blank" rel="noopener">Source</a>
+  <a href="https://fpvgate.xyz/c5.html#flasher" target="_blank" rel="noopener">Flash firmware</a>
+</footer>
+
+<dialog id="editor">
+  <h3>Channels to scan</h3>
+  <p>Pick up to eight. Click a band name to take all of its channels. The C5 tunes 5180–5917&nbsp;MHz, so E7 and E8 are out of reach.</p>
+  <div class="ed-presets"><span>Presets</span>
+    <button data-preset="5658,5695,5732,5769,5806,5843,5880,5917">Raceband</button>
+    <button data-preset="5658,5695,5760,5800,5880,5917">IMD6</button>
+    <button data-preset="5658,5732,5843,5917">4 pilots (R1 R3 R6 R8)</button>
+  </div>
+  <svg id="edSvg"></svg>
+  <div class="ed-mobile">
+    <label>Band <select id="edBand"><option value="R">Raceband</option><option value="F">Fatshark</option><option value="A">Boscam A</option><option value="B">Boscam B</option><option value="E">Boscam E</option><option value="L">Lowband</option></select></label>
+    <div class="ed-channels" id="edChannels"></div>
+  </div>
+  <div class="ed-foot">
+    <span class="count" id="edCount"></span>
+    <label class="dim" style="font-size:12px">Add MHz <input type="number" id="edCustom" min="5180" max="5917" style="width:80px"></label>
+    <button id="edAdd">Add</button>
+    <button id="edClear">Clear</button>
+    <button id="edCancel">Cancel</button>
+    <button id="edOk" class="primary">Scan these</button>
+  </div>
+</dialog>
+
+<script>
+"use strict";
+// RF above the LO appears at negative baseband frequency in the C5's dumps
+// (kSpectrumSign in src/meter.h). The spectrum view uses it to label RF offsets.
+const SPECTRUM_SIGN = -1;
+const FS_MHZ = 80;
+// Channel slot N always wears colour N: the 8-hue categorical palette, steps
+// chosen and checked for a dark surface.
+const COLORS = ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#008300", "#9085e9", "#e66767"];
+// Public 5.8 GHz FPV channel tables, MHz.
+const BANDS = {
+  R: [5658, 5695, 5732, 5769, 5806, 5843, 5880, 5917],
+  A: [5865, 5845, 5825, 5805, 5785, 5765, 5745, 5725],
+  B: [5733, 5752, 5771, 5790, 5809, 5828, 5847, 5866],
+  E: [5705, 5685, 5665, 5645, 5885, 5905, 5925, 5945],
+  F: [5740, 5760, 5780, 5800, 5820, 5840, 5860, 5880],
+  L: [5362, 5399, 5436, 5473, 5510, 5547, 5584, 5621],
+};
+const BAND_LABEL = { R: "Raceband", A: "Boscam A", B: "Boscam B", E: "Boscam E", F: "Fatshark", L: "Lowband" };
+const MIN_MHZ = 5180, MAX_MHZ = 5917, MAX_PILOTS = 8;   // what the C5's PLL reaches (README)
+const FLAG = { FAIL: 1, GAIN: 2, CLIP: 4, FALLBACK: 8 };
+const HISTORY_S = 65;
+// Every reading also goes into a 5 ms summary per channel (first, lowest,
+// highest and last value). Charts wider than ~5 ms per pixel draw from it, so
+// their cost doesn't grow with the reading rate: at ~1000 readings per pilot
+// per second a 60 s window is ~500,000 readings but ~100,000 summary entries.
+const BUCKET_S = 0.005;
+const GAP_S = 0.1;   // a longer silence breaks the line
+
+function newSummary() {
+  return { last: null, t: [], fFirst: [], fLast: [], fMin: [], fMax: [], rMin: [], rMax: [] };
+}
+
+function summaryAdd(s, t, raw, filt) {
+  const b = Math.floor(t / BUCKET_S);
+  if (b !== s.last) {
+    s.last = b;
+    s.t.push(b * BUCKET_S);
+    s.fFirst.push(filt); s.fLast.push(filt); s.fMin.push(filt); s.fMax.push(filt);
+    s.rMin.push(raw); s.rMax.push(raw);
+    return;
+  }
+  const j = s.t.length - 1;
+  s.fLast[j] = filt;
+  if (filt < s.fMin[j]) s.fMin[j] = filt;
+  if (filt > s.fMax[j]) s.fMax[j] = filt;
+  if (!isNaN(raw)) {
+    if (!(s.rMin[j] <= raw)) s.rMin[j] = raw;
+    if (!(s.rMax[j] >= raw)) s.rMax[j] = raw;
+  }
+}
+
+function summaryTrim(s, tCut) {
+  const n = lowerBound(s.t, tCut);
+  if (n) for (const k of ["t", "fFirst", "fLast", "fMin", "fMax", "rMin", "rMax"]) s[k].splice(0, n);
+}
+const $ = id => document.getElementById(id);
+
+// Web Serial only exists on secure pages. The hosted copy forces HTTPS, but an
+// http:// link or bookmark can still land here first.
+if (location.protocol === "http:" && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
+  location.replace("https://" + location.host + location.pathname + location.search + location.hash);
+}
+
+function channelName(mhz) {
+  for (const b of ["R", "F", "E", "A", "B", "L"]) {   // Raceband first for shared frequencies
+    const i = BANDS[b].indexOf(mhz);
+    if (i >= 0) return b + (i + 1);
+  }
+  return mhz + "";
+}
+
+// ---- messages ------------------------------------------------------------------
+function log(text, cls) {
+  const el = $("log");
+  const span = document.createElement("span");
+  if (cls) span.className = cls;
+  span.textContent = text;
+  el.appendChild(span);
+  while (el.childNodes.length > 400) el.removeChild(el.firstChild);
+  el.scrollTop = el.scrollHeight;
+}
+
+function notice(text, kind) {
+  const n = $("notice");
+  n.textContent = text || "";
+  n.className = "notice" + (kind === "err" ? " err" : "");
+  if (text) slog("note", text);
+}
+
+// ---- session log ------------------------------------------------------------------
+// What's needed to explain a problem afterwards: connects and disconnects,
+// commands and the C5's replies, and once a second the link's health (records
+// received and lost, where the losses happened, and how long the page spent
+// drawing). "Download log" saves it as a text file.
+const PAGE_VERSION = "2026-10-19";
+const SESSION_LOG_MAX = 60000;
+const sessionLog = [];
+const recentC5 = [];
+function slog(kind, text) {
+  const t = new Date().toISOString();
+  for (const line of String(text).replace(/\n$/, "").split("\n")) sessionLog.push(`${t} ${kind.padEnd(6)} ${line}`);
+  if (sessionLog.length > SESSION_LOG_MAX) sessionLog.splice(0, sessionLog.length - SESSION_LOG_MAX);
+}
+
+// Per-second counters, filled by feed(), onRecord() and frame().
+const health = { bytes: 0, rec: 0, maxRun: 0, renderMax: 0, lost0: 0, drops0: null, crc0: 0, tick: 0 };
+setInterval(() => {
+  const now = performance.now(), lag = health.tick ? Math.max(0, now - health.tick - 1000) : 0;
+  health.tick = now;
+  if (!port) return;
+  const lost = link.lost - health.lost0, drops = health.drops0 === null ? 0 : link.drops - health.drops0;
+  let gap = 0;
+  pilots.forEach(p => { const st = windowStats(p, 1); if (st) gap = Math.max(gap, st.gapMs); });
+  slog("health", `rx ${health.rec} rec/s ${(health.bytes / 1024).toFixed(1)} KB/s | lost +${lost} (longest run ${health.maxRun})` +
+    ` c5-drops +${drops} page-side +${Math.max(0, lost - drops)} | crc +${link.crc - health.crc0}` +
+    ` | cycle ${(lastCycleUs / 1000).toFixed(2)} ms gap ${gap.toFixed(1)} ms | draw ${health.renderMax.toFixed(1)} ms lag ${lag.toFixed(0)} ms` +
+    ` | totals lost ${link.lost} c5-drops ${link.drops} crc ${link.crc}`);
+  Object.assign(health, { bytes: 0, rec: 0, maxRun: 0, renderMax: 0, lost0: link.lost, drops0: link.drops, crc0: link.crc });
+}, 1000);
+
+function downloadLog() {
+  const info = port ? port.getInfo() : null;
+  const head = [
+    "C5MK live dashboard session log",
+    `saved    ${new Date().toISOString()}`,
+    `page     ${PAGE_VERSION} ${location.href}`,
+    `browser  ${navigator.userAgent}`,
+    `port     ${info ? `connected, USB ${(info.usbVendorId || 0).toString(16)}:${(info.usbProductId || 0).toString(16)}` : "not connected"}`,
+    `channels ${pilots.map(p => `${p.name} ${p.mhz}`).join(", ") || "none yet"}`,
+    `totals   records lost ${link.lost}, dropped on C5 ${link.drops}, CRC errors ${link.crc}`,
+    "",
+    "health lines, once a second: rx = records received; lost = gaps in the record sequence;",
+    "c5-drops = records the C5 couldn't send because its USB buffer was full (the page wasn't",
+    "reading fast enough); page-side = lost but not counted by the C5; draw = slowest frame;",
+    "lag = how late the page's one-second timer ran (the page was busy).",
+    "",
+    "Last lines from the C5:",
+    ...recentC5.map(l => "  " + l),
+    "",
+    "---- log ----",
+  ];
+  const blob = new Blob([head.join("\n") + "\n" + sessionLog.join("\n") + "\n"], { type: "text/plain" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `c5mk-log-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}.txt`;
+  a.click();
+}
+
+// ---- framing ----------------------------------------------------------------
+function crc16x25(b, start, end) {
+  let c = 0xFFFF;
+  for (let i = start; i < end; i++) {
+    c ^= b[i];
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (c >>> 1) ^ 0x8408 : c >>> 1;
+  }
+  return (~c) & 0xFFFF;
+}
+
+let rxBuf = new Uint8Array(0);
+// lost, crc and drops count from the connection (drops: the C5's own counter,
+// which runs from its boot, less its value when counting started).
+const link = { crc: 0, lost: 0, drops: 0, lastSeq: -1, dropsBase: null, dropsRaw: 0, settleUntil: 0 };
+// Just after the port opens, the first bytes can be left over from before:
+// part of a frame, or records from before the C5 was reset by the open (some
+// browsers reset it). Gaps and CRC errors then aren't counted.
+const SETTLE_MS = 750;
+const settling = () => performance.now() < link.settleUntil;
+
+function feed(chunk) {
+  health.bytes += chunk.length;
+  const b = new Uint8Array(rxBuf.length + chunk.length);
+  b.set(rxBuf);
+  b.set(chunk, rxBuf.length);
+  let i = 0;
+  for (;;) {
+    while (i + 1 < b.length && !(b[i] === 0xA5 && b[i + 1] === 0x5A)) i++;
+    if (i + 5 > b.length) break;
+    const len = b[i + 3] | (b[i + 4] << 8);
+    if (len > 4096) { i += 2; continue; }
+    if (i + 7 + len > b.length) break;
+    const crc = b[i + 5 + len] | (b[i + 6 + len] << 8);
+    if (crc16x25(b, i + 2, i + 5 + len) !== crc) { if (!settling()) link.crc++; i += 2; continue; }
+    onFrame(String.fromCharCode(b[i + 2]), b.slice(i + 5, i + 5 + len));
+    i += 7 + len;
+  }
+  rxBuf = b.slice(Math.min(i, b.length));
+}
+
+const textDecoder = new TextDecoder();
+function onFrame(type, p) {
+  const dv = new DataView(p.buffer, p.byteOffset, p.byteLength);
+  if (type === "T") onText(textDecoder.decode(p));
+  else if (type === "R") onRecord(dv);
+  else if (type === "C") onCaptureChunk(dv, p);
+}
+
+// Console replies: everything goes to the log; a few lines also feed the header.
+let lastGainMax = null;
+function onText(text) {
+  log(text);
+  slog("c5", text);
+  for (const l of text.replace(/\n$/, "").split("\n")) recentC5.push(l);
+  if (recentC5.length > 60) recentC5.splice(0, recentC5.length - 60);
+  const g = /gain (\d+) \(max (\d+)\)/.exec(text);
+  if (g) { $("inGain").value = g[1]; lastGainMax = +g[2]; }
+  const s = /scan (on|off)/.exec(text);
+  if (s) setScanning(s[1] === "on");
+  if (/-> live/.test(text)) setRadio("radio live", "");
+  else if (/NOT live/.test(text) && !/-> live/.test(text)) setRadio("radio check failed", "err");
+  const bad = /^pilots: .*/m.exec(text);
+  if (bad) notice("The C5 didn't accept that channel list: " + bad[0].replace(/^pilots: /, ""), "err");
+}
+
+function setRadio(text, kind) {
+  $("radioTag").textContent = text;
+  $("radioTag").style.color = kind === "err" ? "var(--bad)" : "";
+}
+
+// ---- RSSI records ------------------------------------------------------------
+let pilots = [];          // { mhz, name, hidden, t[], raw[], filt[], flags[], floor, lastFlags, clips }
+let tOffset = 0, tPrevUs = -1;   // unwraps the C5's 32-bit µs timestamps
+let lastCycleUs = 0, lastGain = null;
+let recording = false, recRows = [];
+
+function chipSeconds(us) {
+  if (tPrevUs >= 0 && us < tPrevUs && tPrevUs - us > 2 ** 31) tOffset += 2 ** 32;
+  tPrevUs = us;
+  return (us + tOffset) / 1e6;
+}
+
+function ensurePilots(list) {
+  const same = list.length === pilots.length && list.every((m, k) => pilots[k].mhz === m);
+  if (same) return;
+  const hiddenBefore = new Set(pilots.filter(p => p.hidden).map(p => p.mhz));
+  pilots = list.map(m => ({ mhz: m, name: channelName(m), hidden: hiddenBefore.has(m), t: [], raw: [], filt: [],
+                             flags: [], floor: null, lastFlags: 0, clips: 0, s: newSummary() }));
+  buildCards();
+  $("inPilots").value = list.join(",");
+}
+
+// ---- VTX check -----------------------------------------------------------------
+// The panel (vtxpanel.js, shared with the vtx/ page) is loaded on first use.
+// While it retunes the C5, records go to it and the charts pause; afterwards
+// the channel list goes back, and records are ignored until they match it again
+// (late ones from the check would otherwise read as a channel change and clear
+// the history).
+const vtxLink = new EventTarget();
+Object.defineProperty(vtxLink, "connected", { get: () => !!port });
+vtxLink.send = line => send(line);
+vtxLink.setChannels = list => send("pilots " + list.join(","));
+let vtxActive = false, spectrumActive = false, vtxRestore = null, vtxRestoreUntil = 0;
+function setRetuningControls(busy) {
+  document.querySelectorAll(".needs").forEach(el => { el.disabled = busy || !port; });
+  $("vtxMount").inert = spectrumActive;
+}
+vtxLink.beginCheck = () => {
+  if (vtxActive || spectrumActive) return false;
+  vtxActive = true;
+  vtxRestore = pilots.map(p => p.mhz);
+  $("vtxSub").textContent = "checking: the charts pause until it's done";
+  setRetuningControls(true);
+  return true;
+};
+vtxLink.endCheck = () => {
+  vtxActive = false;
+  $("vtxSub").textContent = "which channel a quad is on, and its power";
+  if (vtxRestore && vtxRestore.length) {
+    vtxRestoreUntil = performance.now() + 2000;
+    send("pilots " + vtxRestore.join(","));
+  } else vtxRestore = null;
+  setRetuningControls(false);
+};
+const spectrumLink = new EventTarget();
+let spectrumView = null;
+Object.defineProperty(spectrumLink, "connected", { get: () => !!port });
+spectrumLink.setChannels = list => send("pilots " + list.join(","));
+spectrumLink.beginCheck = () => {
+  if (!port || vtxActive || spectrumActive || mode === "node" || !scanning || !pilots.length) return false;
+  spectrumActive = true;
+  vtxRestore = pilots.map(p => p.mhz);
+  setRetuningControls(true);
+  return true;
+};
+spectrumLink.endCheck = async () => {
+  try {
+    if (port && vtxRestore?.length) {
+      vtxRestoreUntil = performance.now() + 2000;
+      await send("pilots " + vtxRestore.join(","));
+    } else vtxRestore = null;
+  } finally {
+    spectrumActive = false;
+    setRetuningControls(false);
+  }
+};
+async function mountFullSpectrum() {
+  try {
+    const { mountSpectrum } = await import("./spectrum.js");
+    spectrumView = mountSpectrum($("spectrumMount"), spectrumLink, {
+      waterfall: $("wf"), waterfallNote: $("waterfallHelp"), historyControl: $("selWindow"), pauseControl: $("btnPause"),
+    });
+  } catch (e) {
+    $("spectrumMount").textContent = `Spectrum couldn't load: ${e.message}. Serve this folder over HTTP or HTTPS.`;
+  }
+}
+// Always on the dashboard, loaded with the page.
+async function mountVtx() {
+  try {
+    const m = await import("./vtxpanel.js");
+    m.mountVtxCheck($("vtxMount"), vtxLink);
+  } catch (e) {
+    $("vtxMount").innerHTML = `<p class="dim">The VTX check couldn't load (${e.message}). Browsers don't load it from a file on
+      disk: use <a href="https://c5mk.fpvgate.xyz/">c5mk.fpvgate.xyz</a>, or serve this folder (for example
+      <code>python -m http.server</code>).</p>`;
+  }
+}
+
+function onRecord(dv) {
+  const seq = dv.getUint16(0, true), count = dv.getUint8(2), hflags = dv.getUint8(3);
+  const drops = dv.getUint32(4, true);
+  lastCycleUs = dv.getUint32(8, true);
+  // The C5's drop counter only ever rises while it runs: if it fell, the C5
+  // restarted and what came before is stale. Count afresh from here.
+  const restarted = link.dropsBase !== null && drops < link.dropsRaw;
+  if (restarted && !settling()) slog("note", "the C5 restarted; counting from here");
+  if (link.dropsBase === null || restarted || settling()) {
+    link.dropsBase = drops;
+    link.lastSeq = -1;
+  }
+  link.dropsRaw = drops;
+  link.drops = drops - link.dropsBase;
+  if (link.lastSeq >= 0) {
+    const run = ((seq - link.lastSeq) & 0xFFFF) - 1;
+    if (run > 0) { link.lost += run; health.maxRun = Math.max(health.maxRun, run); }
+  }
+  link.lastSeq = seq;
+  health.rec++;
+  const recs = [];
+  for (let k = 0; k < count; k++) {
+    const o = 12 + 14 * k;
+    recs.push({ t: dv.getUint32(o, true), raw: dv.getInt16(o + 4, true), filt: dv.getInt16(o + 6, true),
+                mhz: dv.getUint16(o + 8, true), gain: dv.getUint8(o + 10), clips: dv.getUint8(o + 11),
+                flags: dv.getUint8(o + 12) });
+  }
+  if (vtxActive || spectrumActive) {
+    const entries = recs.map(r => ({ t: chipSeconds(r.t), raw: r.flags & FLAG.FAIL ? NaN : r.raw / 100, filt: r.filt / 100,
+                                     mhz: r.mhz, gain: r.gain, clips: r.clips, flags: r.flags }));
+    if (spectrumActive && (hflags & 2)) {
+      vtxRestore = null;
+      setMode("node");
+      setScanning(false);
+      spectrumLink.dispatchEvent(new Event("unavailable"));
+      return;
+    }
+    (spectrumActive ? spectrumLink : vtxLink).dispatchEvent(new CustomEvent("record", { detail: { seq, cycleUs: lastCycleUs, entries } }));
+    return;
+  }
+  let resumed = false;
+  if (vtxRestore) {
+    const back = recs.length === vtxRestore.length && recs.every((r, k) => r.mhz === vtxRestore[k]);
+    if (!back && performance.now() < vtxRestoreUntil) return;
+    vtxRestore = null;
+    resumed = true;
+  }
+  ensurePilots(recs.map(r => r.mhz));
+  showLive();
+  if ((hflags & 1) && !resumed) pilots.forEach(p => { p.t.length = p.raw.length = p.filt.length = p.flags.length = 0; p.s = newSummary(); });
+  setMode(hflags & 2 ? "node" : "scan");
+  recs.forEach((r, k) => {
+    const p = pilots[k];
+    const failed = r.flags & FLAG.FAIL;
+    const t = chipSeconds(r.t);
+    // In node mode a record repeats each frequency's latest reading until
+    // the host comes back to it: keep only new readings.
+    if (p.t.length && t === p.t[p.t.length - 1]) return;
+    const raw = failed ? NaN : r.raw / 100, filt = r.filt / 100;
+    p.t.push(t);
+    p.raw.push(raw);
+    p.filt.push(filt);
+    p.flags.push(r.flags);
+    summaryAdd(p.s, t, raw, filt);
+    p.lastFlags = r.flags;
+    p.clips += r.clips;
+    lastGain = r.gain;
+    const tCut = p.t[p.t.length - 1] - HISTORY_S;
+    if (p.t[0] < tCut - 5) {
+      const n = lowerBound(p.t, tCut);
+      p.t.splice(0, n); p.raw.splice(0, n); p.filt.splice(0, n); p.flags.splice(0, n);
+      summaryTrim(p.s, tCut);
+    }
+  });
+  spectrumView?.updateLive(recs.map(r => ({ mhz: r.mhz, filt: r.flags & FLAG.FAIL ? NaN : r.filt / 100 })));
+  if (recording) {
+    recRows.push([seq, ...recs.flatMap(r => [r.t, r.raw / 100, r.filt / 100, r.flags])].join(","));
+    if (recRows.length % 125 === 0) $("recInfo").textContent = `${recRows.length} cycles`;
+  }
+}
+
+let mode = null;
+function setMode(m) {
+  if (m === mode) return;
+  mode = m;
+  $("modeTag").textContent = m === "node" ? "tuned by FPVGate" : "scanning";
+}
+
+function lowerBound(arr, v) {
+  let lo = 0, hi = arr.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] < v) lo = m + 1; else hi = m; }
+  return lo;
+}
+
+// ---- cards -------------------------------------------------------------------
+const BAR_LO = -5, BAR_HI = 40;   // the fixed chart scale
+
+function buildCards() {
+  const el = $("cards");
+  el.innerHTML = "";
+  pilots.forEach((p, k) => {
+    const d = document.createElement("div");
+    d.className = "card" + (p.hidden ? " hidden" : "");
+    const col = COLORS[k % COLORS.length];
+    d.innerHTML = `<div class="top"><span class="sw" style="background:${col}"></span><span class="name">${p.name}</span>
+        <label class="card-toggle"><input type="checkbox" aria-label="Show ${p.name} on the charts" ${p.hidden ? "" : "checked"}></label></div>
+      <div class="mhz">${p.mhz} MHz</div>
+      <div class="val" id="cVal${k}">–<small>dB</small></div>
+      <div class="bar"><i id="cBar${k}" style="background:${col}"></i></div>
+      <dl><dt>readings/s</dt><dd id="cRate${k}">–</dd>
+          <dt id="cRiseK${k}">min / max</dt><dd id="cRise${k}">–</dd></dl>
+      <div class="flags" id="cFlags${k}"></div>
+      <canvas class="spark" id="cSpark${k}"></canvas>`;
+    const box = d.querySelector("input");
+    box.onchange = () => { p.hidden = !box.checked; d.classList.toggle("hidden", p.hidden); };
+    el.appendChild(d);
+  });
+  $("chanSub").textContent = pilots.length ? `${pilots.length} channel${pilots.length > 1 ? "s" : ""}` : "";
+}
+
+function setAllHidden(hidden) {
+  pilots.forEach(p => { p.hidden = hidden; });
+  document.querySelectorAll("#cards .card").forEach(c => {
+    c.classList.toggle("hidden", hidden);
+    c.querySelector("input").checked = !hidden;
+  });
+}
+
+function windowStats(p, secs) {
+  const n = p.t.length;
+  if (n < 2) return null;
+  const tEnd = p.t[n - 1], j = lowerBound(p.t, tEnd - secs);
+  let mn = Infinity, mx = -Infinity, sum = 0, cnt = 0, gap = 0, fails = 0, fl = 0;
+  for (let i = j; i < n; i++) {
+    const v = p.filt[i];
+    if (!isNaN(v)) { mn = Math.min(mn, v); mx = Math.max(mx, v); sum += v; cnt++; }
+    if (i > j) gap = Math.max(gap, p.t[i] - p.t[i - 1]);
+    if (p.flags[i] & FLAG.FAIL) fails++;
+    fl |= p.flags[i];
+  }
+  const span = tEnd - p.t[j];
+  return { mn, mx, mean: cnt ? sum / cnt : NaN, gapMs: gap * 1000, rate: span > 0 ? (n - 1 - j) / span : 0, fails, fl };
+}
+
+function drawSpark(p, k) {
+  const cv = $(`cSpark${k}`);
+  if (!cv || !cv.offsetParent) return;
+  const { ctx, W, H } = fitCanvas(cv);
+  ctx.clearRect(0, 0, W, H);
+  // From the 5 ms summary: the last 10 s, one point per pixel column (the
+  // highest), so a short pass still shows.
+  const s = p.s, n = s.t.length;
+  if (n < 2) return;
+  const tEnd = s.t[n - 1] + BUCKET_S, t0 = tEnd - 10;
+  const j = lowerBound(s.t, t0);
+  let lo = Infinity, hi = -Infinity;
+  for (let i = j; i < n; i++) { lo = Math.min(lo, s.fMin[i]); hi = Math.max(hi, s.fMax[i]); }
+  if (!isFinite(lo)) return;
+  if (hi - lo < 6) { const m = (hi + lo) / 2; lo = m - 3; hi = m + 3; }
+  const cols = Math.max(2, Math.floor(W)), top = new Float32Array(cols).fill(NaN);
+  for (let i = j; i < n; i++) {
+    const c = Math.min(cols - 1, Math.floor((s.t[i] - t0) / 10 * cols)), v = s.fMax[i];
+    if (!(top[c] >= v)) top[c] = v;
+  }
+  ctx.strokeStyle = COLORS[k % COLORS.length];
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  let pen = false;
+  for (let c = 0; c < cols; c++) {
+    if (isNaN(top[c])) continue;
+    const x = c * W / cols, y = H - 2 - (top[c] - lo) / (hi - lo) * (H - 4);
+    pen ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    pen = true;
+  }
+  ctx.stroke();
+}
+
+function renderCards() {
+  let worstGap = 0, minRate = Infinity;
+  pilots.forEach((p, k) => {
+    const s = windowStats(p, 2);
+    if (!s) return;
+    const v = p.filt[p.filt.length - 1];
+    $(`cVal${k}`).innerHTML = `${v.toFixed(1)}<small>dB</small>`;
+    const frac = p.floor === null ? (v - BAR_LO) / (BAR_HI - BAR_LO) : (v - p.floor) / 30;
+    $(`cBar${k}`).style.width = `${Math.round(Math.max(0, Math.min(1, frac)) * 100)}%`;
+    $(`cRate${k}`).textContent = s.rate.toFixed(0);
+    if (p.floor === null) {
+      // Over the sparkline's 10 s, from the summary.
+      const sm = p.s, j0 = lowerBound(sm.t, sm.t[sm.t.length - 1] - 10);
+      const w = { mn: Infinity, mx: -Infinity };
+      for (let i = j0; i < sm.t.length; i++) { w.mn = Math.min(w.mn, sm.fMin[i]); w.mx = Math.max(w.mx, sm.fMax[i]); }
+      $(`cRiseK${k}`).textContent = "min / max";
+      $(`cRise${k}`).textContent = `${w.mn.toFixed(0)} / ${w.mx.toFixed(0)}`;
+    } else {
+      const rise = v - p.floor;
+      $(`cRiseK${k}`).textContent = "above floor";
+      $(`cRise${k}`).textContent = `${rise >= 0 ? "+" : ""}${rise.toFixed(1)} dB`;
+      $(`cRise${k}`).style.color = rise > 6 ? "var(--ok)" : "";
+    }
+    const f = [];
+    if (s.fl & FLAG.FAIL) f.push(["bad", `capture failed ×${s.fails}`]);
+    if (s.fl & FLAG.CLIP) f.push(["warn", "clipping: lower the gain"]);
+    if (s.fl & FLAG.GAIN) f.push(["warn", "gain moved"]);
+    if (s.fl & FLAG.FALLBACK) f.push(["warn", "stock fallback"]);
+    $(`cFlags${k}`).innerHTML = f.map(([c, t]) => `<span class="chip ${c}">${t}</span>`).join("");
+    drawSpark(p, k);
+    worstGap = Math.max(worstGap, s.gapMs);
+    minRate = Math.min(minRate, s.rate);
+  });
+  setStat("stCycle", lastCycleUs ? (lastCycleUs / 1000).toFixed(2) : "-");
+  setStat("stRate", isFinite(minRate) ? minRate.toFixed(0) : "-", minRate < 110 ? "warn" : "");
+  setStat("stGap", worstGap ? worstGap.toFixed(1) : "-", worstGap > 10 ? "warn" : "");
+  setStat("stSeq", link.lost, link.lost ? "bad" : "");
+  setStat("stCrc", link.crc, link.crc ? "bad" : "");
+  setStat("stDrops", link.drops, link.drops ? "warn" : "");
+  setStat("stGain", lastGain === null ? "-" : lastGain + (lastGainMax ? ` / ${lastGainMax}` : ""));
+}
+
+function setStat(id, v, cls) {
+  const el = $(id);
+  el.querySelector("b").textContent = v;
+  el.className = "stat" + (cls ? " " + cls : "");
+}
+
+// ---- charts ------------------------------------------------------------------
+function fitCanvas(cv) {
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, W: r.width, H: r.height };
+}
+
+function niceStep(range, target) {
+  const raw = range / target, p = 10 ** Math.floor(Math.log10(raw)), m = raw / p;
+  return p * (m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10);
+}
+
+const AXIS_FONT = '11px "IBM Plex Sans", sans-serif';
+function drawAxes(ctx, box, x0, x1, y0, y1, xFmt) {
+  ctx.font = AXIS_FONT;
+  ctx.strokeStyle = "#252a32";
+  ctx.fillStyle = "#8a919c";
+  ctx.lineWidth = 1;
+  const ys = niceStep(y1 - y0, 6);
+  for (let v = Math.ceil(y0 / ys) * ys; v <= y1; v += ys) {
+    const y = Math.round(box.Y(v)) + 0.5;
+    ctx.beginPath(); ctx.moveTo(box.l, y); ctx.lineTo(box.r, y); ctx.stroke();
+    ctx.fillText(v.toFixed(ys < 1 ? 1 : 0), 4, y + 4);
+  }
+  const xs = niceStep(x1 - x0, Math.max(2, Math.floor((box.r - box.l) / 70)));
+  for (let v = Math.ceil(x0 / xs) * xs; v <= x1; v += xs) {
+    const x = Math.round(box.X(v)) + 0.5;
+    ctx.beginPath(); ctx.moveTo(x, box.t); ctx.lineTo(x, box.b); ctx.stroke();
+    ctx.fillText(xFmt(v), x - 12, box.b + 14);
+  }
+}
+
+let frozenEnd = null;   // chip time at which the chart was paused
+let hoverX = null;
+
+function chartView() {
+  const span = +$("selWindow").value;
+  let tEnd = frozenEnd;
+  if (tEnd === null) {
+    tEnd = -Infinity;
+    pilots.forEach(p => { if (p.t.length) tEnd = Math.max(tEnd, p.t[p.t.length - 1]); });
+  }
+  return { span, tEnd, t0: tEnd - span, mode: $("selSeries").value };
+}
+
+function emptyMessage(ctx, W, H, text) {
+  ctx.fillStyle = "#8a919c"; ctx.font = '13px "IBM Plex Sans", sans-serif';
+  ctx.fillText(text, 40, H / 2);
+}
+
+function renderChart() {
+  const cv = $("chart"), { ctx, W, H } = fitCanvas(cv);
+  ctx.clearRect(0, 0, W, H);
+  const v = chartView();
+  if (!isFinite(v.tEnd)) { emptyMessage(ctx, W, H, "Waiting for readings…"); return; }
+  const useSummary = v.span / Math.max(1, W - 124) >= BUCKET_S;
+  let y0 = BAR_LO, y1 = BAR_HI;
+  if ($("selY").value === "auto") {
+    y0 = Infinity; y1 = -Infinity;
+    pilots.forEach(p => {
+      if (p.hidden) return;
+      const s = p.s;
+      for (let j = lowerBound(s.t, v.t0 - BUCKET_S); j < s.t.length; j++) {
+        for (const [lo, hi] of v.mode === "filt" ? [[s.fMin, s.fMax]] : v.mode === "raw" ? [[s.rMin, s.rMax]]
+                                                     : [[s.rMin, s.rMax], [s.fMin, s.fMax]]) {
+          if (!isNaN(lo[j])) { y0 = Math.min(y0, lo[j]); y1 = Math.max(y1, hi[j]); }
+        }
+      }
+    });
+    if (!isFinite(y0)) { y0 = BAR_LO; y1 = BAR_HI; }
+    const pad = Math.max(1, (y1 - y0) * 0.08);
+    y0 -= pad; y1 += pad;
+  }
+  const box = { l: 34, r: W - 90, t: 8, b: H - 20 };   // right margin holds the live labels
+  box.X = t => box.l + (t - v.t0) / v.span * (box.r - box.l);
+  box.Y = d => box.b - (d - y0) / (y1 - y0) * (box.b - box.t);
+  drawAxes(ctx, box, -v.span, 0, y0, y1, x => x.toFixed(0) + "s");
+  ctx.save();
+  ctx.beginPath(); ctx.rect(box.l, box.t, box.r - box.l, box.b - box.t); ctx.clip();
+  ctx.lineJoin = "round";
+  pilots.forEach((p, k) => {
+    if (p.hidden) return;
+    const series = v.mode === "filt" ? [[p.filt, 2, 1, false]] : v.mode === "raw" ? [[p.raw, 1.2, 1, true]]
+                                                         : [[p.raw, 1, 0.35, true], [p.filt, 2, 1, false]];
+    for (const [a, lw, alpha, isRaw] of series) {
+      ctx.strokeStyle = COLORS[k % COLORS.length];
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = lw;
+      if (useSummary) { strokeSummary(ctx, box, v, p.s, isRaw); continue; }
+      // One column per pixel: its first, lowest, highest and last reading.
+      // The same picture as drawing every reading, peaks included, at a cost
+      // that doesn't grow with the window (60 s is ~500,000 readings).
+      ctx.beginPath();
+      let pen = false, col = null, have = false, first = 0, mn = 0, mx = 0, last = 0;
+      const flush = () => {
+        if (!have) return;
+        const x = box.l + col + 0.5;
+        pen ? ctx.lineTo(x, box.Y(first)) : ctx.moveTo(x, box.Y(first));
+        if (mx !== mn) { ctx.lineTo(x, box.Y(mn)); ctx.lineTo(x, box.Y(mx)); }
+        ctx.lineTo(x, box.Y(last));
+        pen = true;
+        have = false;
+      };
+      for (let i = Math.max(0, lowerBound(p.t, v.t0) - 1); i < p.t.length && p.t[i] <= v.tEnd; i++) {
+        const val = a[i];
+        if (isNaN(val)) { flush(); pen = false; continue; }
+        const c = Math.floor(box.X(p.t[i]) - box.l);
+        if (c !== col) { flush(); col = c; }
+        if (!have) { first = mn = mx = val; have = true; }
+        else { if (val < mn) mn = val; if (val > mx) mx = val; }
+        last = val;
+      }
+      flush();
+      ctx.stroke();
+    }
+  });
+  ctx.restore();
+  ctx.globalAlpha = 1;
+  drawLiveLabels(ctx, box, v);
+  if (hoverX !== null) drawHover(box, v);
+  else $("tip").style.display = "none";
+}
+
+// One series from the 5 ms summary: per pixel column its first, lowest,
+// highest and last value, as the per-reading path draws it.
+function strokeSummary(ctx, box, v, s, raw) {
+  const T = s.t, mnA = raw ? s.rMin : s.fMin, mxA = raw ? s.rMax : s.fMax;
+  const fA = raw ? s.rMin : s.fFirst, lA = raw ? s.rMax : s.fLast;
+  ctx.beginPath();
+  let pen = false, col = null, have = false, first = 0, mn = 0, mx = 0, last = 0, prevT = -Infinity;
+  const flush = () => {
+    if (!have) return;
+    const x = box.l + col + 0.5;
+    pen ? ctx.lineTo(x, box.Y(first)) : ctx.moveTo(x, box.Y(first));
+    if (mx !== mn) { ctx.lineTo(x, box.Y(mn)); ctx.lineTo(x, box.Y(mx)); }
+    ctx.lineTo(x, box.Y(last));
+    pen = true;
+    have = false;
+  };
+  for (let j = lowerBound(T, v.t0 - BUCKET_S); j < T.length && T[j] <= v.tEnd; j++) {
+    if (isNaN(mnA[j]) || T[j] - prevT > GAP_S) { flush(); pen = false; }
+    prevT = T[j];
+    if (isNaN(mnA[j])) continue;
+    const c = Math.floor(box.X(T[j] + BUCKET_S / 2) - box.l);
+    if (c !== col) { flush(); col = c; }
+    if (!have) { first = fA[j]; mn = mnA[j]; mx = mxA[j]; have = true; }
+    else { if (mnA[j] < mn) mn = mnA[j]; if (mxA[j] > mx) mx = mxA[j]; }
+    last = lA[j];
+  }
+  flush();
+  ctx.stroke();
+}
+
+// A label at the right end of each visible line: channel name and its latest
+// value (the value at the paused time when paused). Labels are pushed apart
+// so they never overlap, with a leader line back to the line's end.
+function drawLiveLabels(ctx, box, v) {
+  const series = v.mode === "raw" ? "raw" : "filt";
+  const gap = 15;
+  const labels = [];
+  pilots.forEach((p, k) => {
+    if (p.hidden || !p.t.length) return;
+    let j = lowerBound(p.t, v.tEnd + 1e-9) - 1;
+    while (j >= 0 && isNaN(p[series][j])) j--;
+    if (j < 0 || p.t[j] < v.t0) return;
+    const val = p[series][j];
+    const y = Math.max(box.t + 6, Math.min(box.b - 6, box.Y(val)));
+    labels.push({ k, name: p.name, val, x: box.X(p.t[j]), yLine: box.Y(val), y });
+  });
+  labels.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < labels.length; i++) labels[i].y = Math.max(labels[i].y, labels[i - 1].y + gap);
+  const over = labels.length ? labels[labels.length - 1].y - (box.b - 6) : 0;
+  if (over > 0) labels.forEach(l => { l.y -= over; });
+  for (let i = labels.length - 2; i >= 0; i--) labels[i].y = Math.min(labels[i].y, labels[i + 1].y - gap);
+  ctx.font = '500 12px "IBM Plex Sans", sans-serif';
+  ctx.textBaseline = "middle";
+  labels.forEach(l => {
+    const col = COLORS[l.k % COLORS.length];
+    ctx.strokeStyle = col;
+    ctx.globalAlpha = 0.6;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(l.x, Math.max(box.t, Math.min(box.b, l.yLine)));
+    ctx.lineTo(box.r + 4, l.y);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.arc(l.x, Math.max(box.t, Math.min(box.b, l.yLine)), 2.5, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.fillStyle = "#d4d8de";   // label text in ink; the dot and leader carry the colour
+    ctx.fillText(`${l.name} ${l.val.toFixed(1)}`, box.r + 7, l.y);
+  });
+  ctx.textBaseline = "alphabetic";
+}
+
+function drawHover(box, v) {
+  const cv = $("chart"), ctx = cv.getContext("2d");
+  if (hoverX < box.l || hoverX > box.r) { $("tip").style.display = "none"; return; }
+  const t = v.t0 + (hoverX - box.l) / (box.r - box.l) * v.span;
+  ctx.strokeStyle = "#8a919c"; ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.moveTo(hoverX, box.t); ctx.lineTo(hoverX, box.b); ctx.stroke();
+  ctx.setLineDash([]);
+  let html = `<div class="dim">${(t - v.tEnd).toFixed(2)} s</div>`;
+  pilots.forEach((p, k) => {
+    if (p.hidden || !p.t.length) return;
+    let j = lowerBound(p.t, t);
+    if (j >= p.t.length) j = p.t.length - 1;
+    if (j > 0 && Math.abs(p.t[j - 1] - t) < Math.abs(p.t[j] - t)) j--;
+    const raw = isNaN(p.raw[j]) ? "fail" : p.raw[j].toFixed(1);
+    html += `<div><span class="sw" style="background:${COLORS[k % COLORS.length]}"></span>${p.name} ` +
+            `${p.filt[j].toFixed(1)} dB <span class="dim">(raw ${raw})</span></div>`;
+  });
+  const tip = $("tip");
+  tip.innerHTML = html;
+  tip.style.display = "block";
+  const left = hoverX + 14 + tip.offsetWidth > box.r ? hoverX - 14 - tip.offsetWidth : hoverX + 14;
+  tip.style.left = Math.max(0, Math.min(left, cv.clientWidth - tip.offsetWidth)) + "px";
+  tip.style.top = "10px";
+}
+
+$("chart").addEventListener("pointermove", e => { if (e.pointerType !== "touch") hoverX = e.offsetX; });
+$("chart").addEventListener("pointerdown", e => { hoverX = e.offsetX; });
+$("chart").addEventListener("mouseleave", () => { hoverX = null; });
+
+// ---- waterfall -----------------------------------------------------------------
+// Every channel down the chart window, newest at the top. A cell is the highest
+// reading in its time slice, so a burst shorter than a slice still shows.
+const WF_STOPS = [[0, [12, 16, 28]], [0.35, [24, 92, 170]], [0.6, [57, 160, 229]], [0.8, [176, 214, 250]], [1, [255, 255, 255]]];
+function wfColor(x) {   // one hue, dark to light, over 0..1
+  x = Math.min(1, Math.max(0, x));
+  for (let i = 1; i < WF_STOPS.length; i++) {
+    const [b, cb] = WF_STOPS[i], [a, ca] = WF_STOPS[i - 1];
+    if (x <= b) return ca.map((c, k) => Math.round(c + (cb[k] - c) * (x - a) / (b - a)));
+  }
+  return WF_STOPS[WF_STOPS.length - 1][1];
+}
+
+let wf = null;   // the last render, for the tooltip: { box, rows, n, slice, db }
+const wfImage = document.createElement("canvas");
+
+function renderWaterfall() {
+  const cv = $("wf"), { ctx, W, H } = fitCanvas(cv);
+  ctx.clearRect(0, 0, W, H);
+  const v = chartView(), n = pilots.length;
+  wf = null;
+  if (!isFinite(v.tEnd) || !n) { emptyMessage(ctx, W, H, "Waiting for readings…"); return; }
+  const compact = W < 500;
+  const box = { l: compact ? 34 : 44, r: W - (compact ? 42 : 58), t: 4, b: H - (compact && n > 4 ? 36 : 20) };
+  const rows = Math.max(1, Math.round(box.b - box.t)), slice = v.span / rows;
+  const db = new Float32Array(rows * n).fill(NaN);
+  pilots.forEach((p, k) => {
+    const s = p.s, a = v.mode === "filt" ? s.fMax : s.rMax;
+    for (let i = lowerBound(s.t, v.t0); i < s.t.length && s.t[i] <= v.tEnd; i++) {
+      const r = Math.floor((v.tEnd - s.t[i]) / slice), j = r * n + k;
+      if (r < 0 || r >= rows || isNaN(a[i])) continue;
+      if (!(db[j] >= a[i])) db[j] = a[i];
+    }
+  });
+  let lo = BAR_LO, hi = BAR_HI;
+  if ($("selY").value === "auto") {
+    lo = Infinity; hi = -Infinity;
+    db.forEach(x => { if (!isNaN(x)) { lo = Math.min(lo, x); hi = Math.max(hi, x); } });
+    if (!(hi > lo)) { lo = BAR_LO; hi = BAR_HI; }
+  }
+  wfImage.width = n; wfImage.height = rows;
+  const ictx = wfImage.getContext("2d"), img = ictx.createImageData(n, rows);
+  for (let j = 0; j < rows * n; j++) {
+    const c = isNaN(db[j]) ? [17, 19, 23] : wfColor((db[j] - lo) / (hi - lo));
+    img.data[4 * j] = c[0]; img.data[4 * j + 1] = c[1]; img.data[4 * j + 2] = c[2]; img.data[4 * j + 3] = 255;
+  }
+  ictx.putImageData(img, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(wfImage, box.l, box.t, box.r - box.l, box.b - box.t);
+  // Channel names under their columns, and gaps between the columns.
+  const colW = (box.r - box.l) / n;
+  ctx.font = AXIS_FONT;
+  pilots.forEach((p, k) => {
+    ctx.fillStyle = "#c3c8d0";
+    const label = p.name, w = ctx.measureText(label).width, cx = box.l + colW * (k + 0.5);
+    if (compact) {
+      ctx.fillStyle = COLORS[k % COLORS.length];
+      ctx.fillText(label, cx - w / 2, box.b + 13 + (n > 4 ? (k % 2) * 14 : 0));
+    } else {
+      ctx.fillText(label, cx - w / 2 + 6, box.b + 13);
+      ctx.fillStyle = COLORS[k % COLORS.length];
+      ctx.fillRect(cx - w / 2 - 4, box.b + 6, 7, 7);
+    }
+    if (k) { ctx.fillStyle = "#191c21"; ctx.fillRect(box.l + colW * k - 1, box.t, 2, box.b - box.t); }
+  });
+  // Seconds ago, down the left.
+  ctx.fillStyle = "#8a919c";
+  const ts = niceStep(v.span, 5);
+  for (let s = 0; s <= v.span + 1e-9; s += ts) ctx.fillText((s ? "-" : "") + s.toFixed(0) + " s", 2, box.t + s / slice + 4);
+  // The colour scale, down the right.
+  const lx = box.r + 10;
+  for (let y = box.t; y < box.b; y++) {
+    const c = wfColor(1 - (y - box.t) / (box.b - box.t));
+    ctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
+    ctx.fillRect(lx, y, 10, 1);
+  }
+  ctx.fillStyle = "#8a919c";
+  const ds = niceStep(hi - lo, 5);
+  for (let d = Math.ceil(lo / ds) * ds; d <= hi; d += ds) {
+    ctx.fillText(d.toFixed(0), lx + 13, box.b - (d - lo) / (hi - lo) * (box.b - box.t) + 4);
+  }
+  wf = { box, rows, n, slice, db, colW };
+}
+
+function inspectWaterfall(e) {
+  const tip = $("wfTip");
+  if (spectrumView?.ownsWaterfall()) { tip.style.display = "none"; return; }
+  if (!wf) { tip.style.display = "none"; return; }
+  const r = $("wf").getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  const k = Math.floor((x - wf.box.l) / wf.colW), row = Math.floor(y - wf.box.t);
+  if (k < 0 || k >= wf.n || row < 0 || row >= wf.rows) { tip.style.display = "none"; return; }
+  const d = wf.db[row * wf.n + k], p = pilots[k];
+  tip.innerHTML = `<span class="sw" style="background:${COLORS[k % COLORS.length]}"></span>${p.name} · ${p.mhz} MHz<br>` +
+    `${(row * wf.slice).toFixed(1)} s ago · ${isNaN(d) ? "no reading" : d.toFixed(1) + " dB"}`;
+  tip.style.display = "block";
+  tip.style.left = Math.max(0, Math.min(x + 14, r.width - tip.offsetWidth)) + "px";
+  tip.style.top = Math.max(0, Math.min(y + 10, r.height - tip.offsetHeight)) + "px";
+}
+$("wf").addEventListener("pointermove", e => { if (e.pointerType !== "touch") inspectWaterfall(e); });
+$("wf").addEventListener("pointerdown", inspectWaterfall);
+$("wf").addEventListener("mouseleave", () => { $("wfTip").style.display = "none"; });
+
+// ---- capture spectrum ----------------------------------------------------------
+let cap = null;      // { id, lo, gain, total, words: Uint32Array, got }
+let spec = null;     // { f[], db[], lo, pilots[] }
+
+function onCaptureChunk(dv, p) {
+  const id = dv.getUint16(0, true), lo = dv.getUint16(2, true), gain = dv.getUint8(4), bw = dv.getUint8(5);
+  const total = dv.getUint16(6, true), first = dv.getUint16(8, true), count = dv.getUint16(10, true);
+  if (!cap || cap.id !== id) cap = { id, lo, gain, bw, total, words: new Uint32Array(total), got: 0 };
+  for (let i = 0; i < count; i++) cap.words[first + i] = dv.getUint32(12 + 4 * i, true);
+  cap.got += count;
+  if (cap.got >= cap.total) { analyseCapture(cap); cap = null; }
+}
+
+function fftInPlace(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang);
+    for (let i = 0; i < n; i += len) {
+      let cr = 1, ci = 0;
+      for (let k = 0; k < len / 2; k++) {
+        const a = i + k, b = a + len / 2;
+        const xr = re[b] * cr - im[b] * ci, xi = re[b] * ci + im[b] * cr;
+        re[b] = re[a] - xr; im[b] = im[a] - xi;
+        re[a] += xr; im[a] += xi;
+        const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t;
+      }
+    }
+  }
+}
+
+function analyseCapture(c) {
+  const n = c.total, I = new Float64Array(n), Q = new Float64Array(n);
+  let mi = 0, mq = 0, clips = 0, gmin = 127, gmax = 0;
+  for (let k = 0; k < n; k++) {
+    const w = c.words[k];
+    I[k] = (w << 22) >> 22;
+    Q[k] = (w << 12) >> 22;
+    const g = (w >>> 20) & 0x7F;
+    gmin = Math.min(gmin, g); gmax = Math.max(gmax, g);
+    if (I[k] >= 511 || I[k] <= -512 || Q[k] >= 511 || Q[k] <= -512) clips++;
+    mi += I[k]; mq += Q[k];
+  }
+  mi /= n; mq /= n;
+  const seg = 512, segs = Math.floor(n / seg), psd = new Float64Array(seg);
+  const win = Float64Array.from({ length: seg }, (_, k) => 0.5 - 0.5 * Math.cos(2 * Math.PI * k / seg));
+  const wsum = win.reduce((a, b) => a + b, 0);
+  for (let s = 0; s < segs; s++) {
+    const re = new Float64Array(seg), im = new Float64Array(seg);
+    for (let k = 0; k < seg; k++) { re[k] = (I[s * seg + k] - mi) * win[k]; im[k] = (Q[s * seg + k] - mq) * win[k]; }
+    fftInPlace(re, im);
+    for (let k = 0; k < seg; k++) psd[k] += (re[k] * re[k] + im[k] * im[k]) / (wsum * wsum * segs);
+  }
+  // Bin k is baseband frequency fb; the RF offset above the LO is SPECTRUM_SIGN * fb.
+  const pts = [];
+  for (let k = 0; k < seg; k++) {
+    const fb = (k < seg / 2 ? k : k - seg) * FS_MHZ / seg;
+    pts.push({ f: SPECTRUM_SIGN * fb, p: psd[k] });
+  }
+  pts.sort((a, b) => a.f - b.f);
+  const bandDb = (center, half = 4) => {
+    let s = 0;
+    pts.forEach(q => { if (Math.abs(q.f - center) <= half) s += q.p; });
+    return 10 * Math.log10(s + 1e-12);
+  };
+  const near = pilots.map(p => ({ name: p.name, mhz: p.mhz, off: p.mhz - c.lo }))
+                     .filter(p => Math.abs(p.off) <= 36 && Math.abs(p.off) >= 2);
+  near.forEach(p => { p.sig = bandDb(p.off); p.mir = bandDb(-p.off); });
+  spec = { f: pts.map(q => q.f), db: pts.map(q => 10 * Math.log10(q.p + 1e-12)), lo: c.lo, near };
+  $("capInfo").textContent = `LO ${c.lo} MHz · ${n} samples · gain field ${gmin === gmax ? gmin : gmin + "-" + gmax}` +
+    ` · ${c.bw ? "wide" : "narrow"} · DC ${mi.toFixed(1)}/${mq.toFixed(1)} LSB · clipped ${clips}`;
+  $("irTable").innerHTML = near.length ?
+    `<table class="ir"><tr><th>channel</th><th>offset</th><th>band dB</th><th>mirror dB</th><th>image rejection</th></tr>` +
+    near.map(p => `<tr><td>${p.name}</td><td>${p.off > 0 ? "+" : ""}${p.off} MHz</td><td>${p.sig.toFixed(1)}</td>` +
+                   `<td>${p.mir.toFixed(1)}</td><td>${(p.sig - p.mir).toFixed(1)} dB</td></tr>`).join("") + "</table>"
+    : `<span class="dim">No scanned channel within ±36 MHz of this LO.</span>`;
+  renderSpectrum();
+}
+
+function renderSpectrum() {
+  const cv = $("spec");
+  if (!cv.offsetParent) return;   // hidden (Advanced off)
+  const { ctx, W, H } = fitCanvas(cv);
+  ctx.clearRect(0, 0, W, H);
+  if (!spec) { emptyMessage(ctx, W, H, "No capture yet. A capture pauses the scan for a moment."); return; }
+  const y1 = Math.ceil(Math.max(...spec.db) / 10) * 10 + 5, y0 = Math.min(-30, Math.floor(Math.min(...spec.db) / 10) * 10);
+  const box = { l: 34, r: W - 8, t: 8, b: H - 20 };
+  box.X = f => box.l + (f + 40) / 80 * (box.r - box.l);
+  box.Y = d => box.b - (d - y0) / (y1 - y0) * (box.b - box.t);
+  drawAxes(ctx, box, -40, 40, y0, y1, x => (x > 0 ? "+" : "") + x.toFixed(0));
+  spec.near.forEach(p => {
+    const k = pilots.findIndex(q => q.mhz === p.mhz), col = COLORS[k % COLORS.length];
+    ctx.fillStyle = col; ctx.globalAlpha = 0.16;
+    ctx.fillRect(box.X(p.off - 4), box.t, box.X(p.off + 4) - box.X(p.off - 4), box.b - box.t);
+    ctx.globalAlpha = 0.07;
+    ctx.fillRect(box.X(-p.off - 4), box.t, box.X(-p.off + 4) - box.X(-p.off - 4), box.b - box.t);
+    ctx.globalAlpha = 1; ctx.font = AXIS_FONT;
+    ctx.fillStyle = "#d4d8de"; ctx.fillText(p.name, box.X(p.off) - 8, box.t + 12);
+    ctx.fillStyle = "#8a919c"; ctx.fillText("mirror", box.X(-p.off) - 16, box.t + 12);
+  });
+  ctx.strokeStyle = "#e3e6eb"; ctx.lineWidth = 1.3; ctx.beginPath();
+  spec.f.forEach((f, i) => { const x = box.X(f), y = box.Y(spec.db[i]); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+  ctx.stroke();
+  ctx.fillStyle = "#8a919c"; ctx.font = AXIS_FONT;
+  ctx.fillText("MHz from LO (" + spec.lo + ")", box.r - 110, box.b - 6);
+}
+
+// ---- channel editor -------------------------------------------------------------
+let edSel = [];
+const ED_MAIN = { lo: 5630, hi: 5960, bands: ["R", "A", "B", "E", "F"] };
+const ED_LOW = { lo: 5340, hi: 5640, bands: ["L"] };
+
+function openEditor() {
+  edSel = pilots.map(p => p.mhz);
+  drawEditor();
+  $("editor").showModal();
+}
+
+function toggleCh(mhz) {
+  const i = edSel.indexOf(mhz);
+  if (i >= 0) edSel.splice(i, 1);
+  else if (edSel.length < MAX_PILOTS) edSel.push(mhz);
+  drawEditor();
+}
+
+function drawEditor() {
+  const band = $("edBand").value;
+  $("edChannels").replaceChildren();
+  BANDS[band].forEach((mhz, i) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = `${band}${i + 1} · ${mhz} MHz`;
+    button.classList.toggle("on", edSel.includes(mhz));
+    button.setAttribute("aria-pressed", String(edSel.includes(mhz)));
+    button.disabled = mhz < MIN_MHZ || mhz > MAX_MHZ;
+    button.onclick = () => toggleCh(mhz);
+    $("edChannels").appendChild(button);
+  });
+  const svg = $("edSvg"), NS = "http://www.w3.org/2000/svg";
+  const W = 940, labelW = 96, rowH = 46, axisH = 22, gapH = 24;
+  const sections = [ED_MAIN, ED_LOW];
+  const H = sections.reduce((h, s) => h + axisH + s.bands.length * rowH, 0) + gapH;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.innerHTML = "";
+  const el = (tag, attrs, parent = svg) => {
+    const e = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    parent.appendChild(e);
+    return e;
+  };
+  const sel = new Set(edSel);
+  let y = 0;
+  sections.forEach((s, si) => {
+    const X = f => labelW + 10 + (f - s.lo) / (s.hi - s.lo) * (W - labelW - 20);
+    // Frequency axis
+    for (let f = Math.ceil(s.lo / 50) * 50; f <= s.hi; f += 50) {
+      const t = el("text", { x: X(f), y: y + 14, fill: "#8a919c", "font-size": 11, "text-anchor": "middle" });
+      t.textContent = f;
+      el("line", { x1: X(f), x2: X(f), y1: y + axisH, y2: y + axisH + s.bands.length * rowH, stroke: "#22262d" });
+    }
+    y += axisH;
+    s.bands.forEach(b => {
+      const g = el("g", { class: "bandbtn" });
+      el("rect", { x: 2, y: y + 5, width: labelW - 6, height: rowH - 10, rx: 6, fill: "#1f232a", stroke: "#353b45" }, g);
+      const t1 = el("text", { x: labelW / 2 - 1, y: y + rowH / 2 - 1, fill: "#e8eaee", "font-size": 14, "font-weight": 700, "text-anchor": "middle" }, g);
+      t1.textContent = b;
+      const t2 = el("text", { x: labelW / 2 - 1, y: y + rowH / 2 + 13, fill: "#8a919c", "font-size": 10, "text-anchor": "middle" }, g);
+      t2.textContent = BAND_LABEL[b];
+      g.addEventListener("click", () => {
+        edSel = BANDS[b].filter(f => f >= MIN_MHZ && f <= MAX_MHZ).slice(0, MAX_PILOTS);
+        drawEditor();
+      });
+      el("line", { x1: labelW, x2: W, y1: y + rowH, y2: y + rowH, stroke: "#22262d" });
+      BANDS[b].forEach((f, i) => {
+        const ok = f >= MIN_MHZ && f <= MAX_MHZ, on = sel.has(f);
+        const k = edSel.indexOf(f), col = on ? COLORS[k % COLORS.length] : "#3a404a";
+        const cx = X(f), base = y + rowH - 3, top = y + 7, half = (X(f + 9) - X(f - 9)) / 2;
+        const g2 = el("g", { class: "ch" + (ok ? "" : " off") });
+        // A bell for the channel's ~18 MHz of FM video.
+        const d = `M${cx - half * 1.6},${base} C${cx - half * 0.7},${base} ${cx - half * 0.55},${top} ${cx},${top} ` +
+                  `C${cx + half * 0.55},${top} ${cx + half * 0.7},${base} ${cx + half * 1.6},${base} Z`;
+        el("path", { d, fill: col, "fill-opacity": on ? 0.95 : ok ? 0.35 : 0.12, stroke: on ? col : "none" }, g2);
+        const n = el("text", { x: cx, y: y + rowH / 2 + 3, fill: on ? "#fff" : ok ? "#c3c8d0" : "#5c636e", "font-size": 12, "font-weight": 700, "text-anchor": "middle" }, g2);
+        n.textContent = b + (i + 1);
+        const m = el("text", { x: cx, y: y + rowH / 2 + 16, fill: on ? "#f0f3f7" : ok ? "#8a919c" : "#4e555f", "font-size": 9.5, "text-anchor": "middle" }, g2);
+        m.textContent = f;
+        const tt = el("title", {}, g2);
+        tt.textContent = ok ? `${b}${i + 1} · ${f} MHz` : `${b}${i + 1} · ${f} MHz: out of the C5's range`;
+        if (ok) g2.addEventListener("click", () => toggleCh(f));
+      });
+      y += rowH;
+    });
+    if (si === 0) y += gapH;
+  });
+  const extra = edSel.filter(f => !Object.values(BANDS).some(b => b.includes(f)));
+  $("edCount").textContent = `${edSel.length} of ${MAX_PILOTS} selected` + (extra.length ? ` (incl. ${extra.join(", ")} MHz)` : "");
+  $("edOk").disabled = !edSel.length;
+}
+
+// ---- serial --------------------------------------------------------------------
+let port = null, reader = null, writer = null, scanning = true, connecting = false;
+let receiverTransport = null;
+// Set by the Disconnect button: the page then leaves the board alone (no
+// reconnecting when it's replugged or reset, e.g. while it's being flashed)
+// until Connect is pressed or the page is reloaded.
+let userDisconnected = false;
+
+async function openPort(p, quiet) {
+  if (port || connecting) return;
+  connecting = true;
+  setConnState("busy", "Connecting…");
+  try {
+    await p.open({ baudRate: 115200, bufferSize: 1 << 16 });
+    // Keep DTR and RTS low so opening the port doesn't reset the C5.
+    await p.setSignals({ dataTerminalReady: false, requestToSend: false });
+  } catch (e) {
+    connecting = false;
+    setConnected(false);
+    slog("error", `open failed: ${e.message}`);
+    if (!quiet) {
+      const busy = /open|in use|access/i.test(e.message);
+      notice(busy ? "The receiver's port is in use. Close RotorHazard, serial monitors and other tabs using it, then press Connect."
+                  : `Couldn't open the receiver: ${e.message}`, "err");
+    }
+    return;
+  }
+  port = p;
+  connecting = false;
+  writer = port.writable.getWriter();
+  Object.assign(link, { crc: 0, lost: 0, drops: 0, lastSeq: -1, dropsBase: null, dropsRaw: 0,
+                        settleUntil: performance.now() + SETTLE_MS });
+  rxBuf = new Uint8Array(0);
+  Object.assign(health, { lost0: 0, drops0: 0, crc0: 0 });
+  const info = p.getInfo();
+  slog("conn", `connected (USB ${(info.usbVendorId || 0).toString(16)}:${(info.usbProductId || 0).toString(16)}${quiet ? ", automatic" : ""})`);
+  notice("");
+  setConnected(true);
+  readLoop();
+  await send("status");
+  // A C5 that RotorHazard had, or that an S3 had stopped, starts scanning again.
+  if (!pilots.length) setTimeout(() => { if (port && !pilots.length) send("scan on"); }, 1500);
+  setTimeout(() => {
+    if (port && !pilots.length) notice("Connected, but no readings yet. Is this a C5 running C5MK firmware? The Flash firmware button installs it.");
+  }, 4000);
+}
+
+async function connect() {
+  if (!receiverTransport) { notice("USB controls are still loading. Please try again.", "err"); return; }
+  userDisconnected = false;
+  let p;
+  try {
+    p = await receiverTransport.requestReceiver();
+  } catch (e) {
+    return;   // picker closed
+  }
+  await openPort(p, false);
+}
+
+async function readLoop() {
+  reader = port.readable.getReader();
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (value) feed(value);
+    }
+  } catch (e) {
+    log(`Link error: ${e.message}\n`, "err");
+    slog("error", `link error: ${e.message}`);
+  } finally {
+    reader.releaseLock();
+    reader = null;
+  }
+  if (port) await disconnect(true);
+}
+
+async function disconnect(lost) {
+  const p = port;
+  port = null;
+  spectrumLink.dispatchEvent(new Event("unavailable"));
+  try { if (reader) await reader.cancel(); } catch (e) {}
+  try { if (writer) { writer.releaseLock(); writer = null; } } catch (e) {}
+  try { if (p) await p.close(); } catch (e) {}
+  setConnected(false);
+  slog("conn", lost ? "disconnected (board unplugged or reset)" : "disconnected (Disconnect pressed)");
+  if (lost) notice("The receiver was disconnected. Plug it back in and the page reconnects.");
+}
+
+async function send(line) {
+  if (!writer) return;
+  log("> " + line + "\n", "me");
+  slog("send", line);
+  await writer.write(new TextEncoder().encode(line.trim() + "\n"));
+}
+
+function setConnState(state, text) {
+  $("dot").className = "dot" + (state === "ok" ? " ok" : state === "busy" ? " busy" : "");
+  $("connText").textContent = text;
+}
+
+function setConnected(on) {
+  $("btnConnect").hidden = on;
+  $("btnDisconnect").hidden = !on;
+  $("btnConnect2").disabled = on;
+  setRetuningControls(vtxActive || spectrumActive);
+  setConnState(on ? "ok" : "", on ? "Connected" : "Not connected");
+  if (!on) { $("modeTag").textContent = ""; mode = null; }
+  if (on) showLive();
+}
+
+function setScanning(on) {
+  scanning = on;
+  $("btnScan").textContent = on ? "Stop scanning" : "Start scanning";
+  $("btnScan").classList.toggle("on", !on);
+}
+
+function showLive() {
+  if (!$("live").hidden) return;
+  $("intro").hidden = $("about").hidden = true;
+  $("live").hidden = false;
+}
+
+// ---- controls ------------------------------------------------------------------
+$("btnConnect").onclick = connect;
+$("btnConnect2").onclick = connect;
+$("btnDisconnect").onclick = () => { userDisconnected = true; disconnect(false); };
+$("btnLog").onclick = downloadLog;
+$("btnVtx").onclick = () => {
+  if (!port) { notice("Connect the receiver first: the VTX check is on the dashboard once it's connected.", "err"); return; }
+  $("vtxSection").open = true;
+  $("vtxSection").scrollIntoView({ behavior: "smooth", block: "start" });
+};
+mountVtx();
+mountFullSpectrum();
+$("btnScan").onclick = () => send(scanning ? "scan off" : "scan on");
+$("btnPause").onclick = () => {
+  if (frozenEnd === null) { frozenEnd = chartView().tEnd; $("btnPause").textContent = "Resume"; $("btnPause").classList.add("on"); }
+  else { frozenEnd = null; $("btnPause").textContent = "Pause"; $("btnPause").classList.remove("on"); }
+};
+$("btnFloor").onclick = () => pilots.forEach(p => { const s = windowStats(p, 2); if (s) p.floor = s.mean; });
+$("btnRec").onclick = () => {
+  if (!recording) {
+    recording = true;
+    recRows = [];
+    $("btnRec").textContent = "Stop and save";
+    $("btnRec").classList.add("on");
+    $("recInfo").textContent = "recording…";
+    return;
+  }
+  recording = false;
+  $("btnRec").textContent = "Record CSV";
+  $("btnRec").classList.remove("on");
+  const head = "seq," + pilots.map(p => `${p.name}_t_us,${p.name}_raw,${p.name}_filt,${p.name}_flags`).join(",");
+  const blob = new Blob([head + "\n" + recRows.join("\n") + "\n"], { type: "text/csv" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `c5mk-rssi-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}.csv`;
+  a.click();
+  $("recInfo").textContent = `saved ${recRows.length} cycles`;
+};
+$("btnAll").onclick = () => setAllHidden(false);
+$("btnNone").onclick = () => setAllHidden(true);
+$("btnEdit").onclick = openEditor;
+$("btnPilots").onclick = () => { const v = $("inPilots").value.trim(); if (v) send("pilots " + v); };
+$("btnApply").onclick = async () => {
+  await send("gain " + $("inGain").value);
+  await send("settle " + $("inSettle").value);
+  await send("n " + $("selN").value);
+  await send("alpha " + $("inAlpha").value);
+  await send("bw " + $("selBw").value);
+};
+document.querySelectorAll("button.cmd").forEach(b => { b.onclick = () => send(b.dataset.cmd); });
+$("btnSend").onclick = () => { const v = $("inCmd").value.trim(); if (v) { send(v); $("inCmd").value = ""; } };
+$("inCmd").addEventListener("keydown", e => { if (e.key === "Enter") $("btnSend").click(); });
+$("btnClear").onclick = () => { $("log").innerHTML = ""; };
+$("btnCapture").onclick = () => send(`capture ${$("inLo").value} ${$("selCapN").value}`);
+$("btnCapPilot").onclick = () => {
+  const p = pilots.find(q => !q.hidden);
+  if (p) { $("inLo").value = p.mhz - 10; $("btnCapture").click(); }
+};
+
+// Channel editor
+document.querySelectorAll("[data-preset]").forEach(b => {
+  b.onclick = () => { edSel = b.dataset.preset.split(",").map(Number); drawEditor(); };
+});
+$("edClear").onclick = () => { edSel = []; drawEditor(); };
+$("edBand").onchange = drawEditor;
+$("edCancel").onclick = () => $("editor").close();
+$("edAdd").onclick = () => {
+  const f = Math.round(+$("edCustom").value);
+  if (f >= MIN_MHZ && f <= MAX_MHZ && !edSel.includes(f) && edSel.length < MAX_PILOTS) { edSel.push(f); drawEditor(); }
+  $("edCustom").value = "";
+};
+$("edOk").onclick = () => {
+  const list = [...edSel].sort((a, b) => a - b);
+  $("editor").close();
+  if (list.length) send("pilots " + list.join(","));
+};
+
+// Advanced view, remembered between visits.
+const ADV_KEY = "c5mk.advanced";
+function setAdvanced(on) {
+  document.body.classList.toggle("advanced", on);
+  $("advToggle").checked = on;
+  try { localStorage.setItem(ADV_KEY, on ? "1" : "0"); } catch (e) {}
+  if (on) requestAnimationFrame(renderSpectrum);
+}
+$("advToggle").onchange = () => setAdvanced($("advToggle").checked);
+try { setAdvanced(localStorage.getItem(ADV_KEY) === "1"); } catch (e) { setAdvanced(false); }
+
+setConnected(false);
+$("intro").hidden = false;
+async function setupReceiverTransport() {
+  $("btnConnect").disabled = $("btnConnect2").disabled = true;
+  try {
+    receiverTransport = await import("./dashboard-transport.js");
+    const problem = receiverTransport.receiverProblem();
+    if (problem) { $("noSerial").textContent = problem; $("noSerial").hidden = false; return; }
+    $("btnConnect").disabled = $("btnConnect2").disabled = false;
+    receiverTransport.watchReceivers(
+      p => { if (!port && !userDisconnected) openPort(p, true); },
+      p => { if (port && (p === port || (p.device && p.device === port.device))) disconnect(true); },
+    );
+    const ports = await receiverTransport.knownReceivers();
+    if (ports[0] && !userDisconnected) await openPort(ports[0], true);
+  } catch (error) {
+    $("noSerial").textContent = `Couldn't load USB connection support: ${error.message}. Open the hosted site or serve this folder over HTTP or HTTPS.`;
+    $("noSerial").hidden = false;
+  }
+}
+setupReceiverTransport();
+
+let lastCards = 0, lastWaterfall = 0;
+function frame(ts) {
+  const t0 = performance.now();
+  if (!$("live").hidden) {
+    if ($("historySection").open) renderChart();
+    // Never both in one frame: each costs ~15-40 ms at 1000 readings/s.
+    if (ts - lastWaterfall > 100 && !spectrumView?.ownsWaterfall()) { renderWaterfall(); lastWaterfall = ts; }
+    else if (ts - lastCards > 200) { renderCards(); lastCards = ts; }
+  }
+  health.renderMax = Math.max(health.renderMax, performance.now() - t0);
+  requestAnimationFrame(frame);
+}
+window.addEventListener("resize", renderSpectrum);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

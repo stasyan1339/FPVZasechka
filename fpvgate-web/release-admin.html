@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="/assets/mark.png?v=2" type="image/png"><title>Админка — FPVZasechka</title>
+<link rel="stylesheet" href="/site.css">
+<script type="module" src="/admi123n358128u8hg/release.js"></script>
+</head>
+<body class="admin-page"><main class="shell subpage">
+<header class="admin-heading">
+  <div class="wordmark"><img class="mark" src="/assets/mark.png?v=2" width="32" height="32" alt="">FPV<span>Zasechka</span></div>
+  <h1>Добро пожаловать, admin</h1>
+</header>
+<div id="cloud-admin" hidden>
+  <section class="card admin-section admin-state">
+    <div><h2>Публичный сайт</h2>
+    <p id="site-status" role="status">Проверяем состояние…</p></div>
+    <div class="actions">
+      <button class="button secondary" type="button" data-site-mode="live" disabled>Включить сайт</button>
+      <button class="button secondary" type="button" data-site-mode="rotorhazard" disabled>Оставить только /rotorhazard</button>
+      <button class="button secondary" type="button" data-site-mode="off" disabled>Выключить весь сайт</button>
+    </div>
+  </section>
+  <section class="admin-section">
+    <h2>Тренировки</h2>
+    <div class="admin-grid"><form id="training-form" class="card release-form">
+      <h3>Импорт результатов</h3>
+      <label>Название вылета<input name="name" maxlength="100" required></label>
+      <div class="admin-fields"><label>Дата<input name="date" type="date" required></label>
+      <label>Локация<input name="place" maxlength="100" list="training-places" placeholder="Например, Феникс" required><datalist id="training-places"></datalist></label></div>
+      <fieldset id="training-format-fields" class="admin-fields" hidden disabled>
+        <legend>Формат для CSV без настроек гонки</legend>
+        <label>Формат гонки<select name="formatMode"><option value="1">Больше кругов за время</option><option value="2">Лучший круг за N кругов</option><option value="3">Сумма времени N кругов</option><option value="4">Лучший круг за время</option></select></label>
+        <label><span id="training-target-label">Длительность, с</span><input name="target" type="number" min="1" max="3600" value="90" required></label>
+      </fieldset>
+      <label>Заметка<textarea name="notes" rows="3" maxlength="1000"></textarea></label>
+      <label class="csv-upload">CSV из истории засечки<input name="csv" type="file" accept=".csv,text/csv" multiple required></label>
+      <p class="muted">Выбери один или несколько CSV. Все пилоты из выбранных файлов попадут в один вылет.</p>
+      <p class="muted" id="training-format-info" hidden></p>
+      <div class="actions">
+        <button class="button secondary" type="submit" value="check">Проверить CSV</button>
+        <button class="button primary" type="submit" value="publish" disabled>Опубликовать результат</button>
+      </div>
+      <p id="training-status" role="status"></p>
+      <div id="training-preview"></div>
+    </form>
+    <div class="card admin-training-list">
+      <h3>Опубликовано</h3>
+      <div class="admin-fields"><label>Локация<select id="training-place-filter" disabled></select></label>
+      <label>Дата<select id="training-date-filter" disabled></select></label></div>
+      <p id="training-list-status" class="muted" role="status"></p>
+      <ul id="admin-training-list"></ul>
+    </div></div>
+  </section>
+</div>
+<details class="admin-firmware"><summary>Прошивки</summary>
+<p class="lead" id="versions"></p>
+<form id="release" class="card release-form" method="post" action="/admi123n358128u8hg/publish">
+<label id="local-password">Пароль<input name="password" type="password" autocomplete="current-password" required></label>
+<label>Плата<select name="board"><option value="c3">ESP32-C3 SuperMini</option><option value="c5">ESP32-C5 SuperMini</option></select></label>
+<label>Версия из бинарника<input name="version" maxlength="31" placeholder="1.2.1" required></label>
+<label>Бинарник приложения<input name="image" type="file" accept=".bin" required></label>
+<label>Что изменилось<textarea name="notes" rows="6" maxlength="4000" required></textarea></label>
+<button class="button primary" type="submit">Опубликовать</button>
+<p id="result" role="status"></p>
+</form>
+<p><a href="/changelog">Журнал версий</a></p>
+</details>
+</main></body></html>

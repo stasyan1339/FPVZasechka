@@ -1,0 +1,25 @@
+{
+  "name": "FPVZasechka ESP32-C3 SuperMini",
+  "version": "1.2.5",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32-C3",
+      "improv": false,
+      "parts": [
+        {
+          "path": "c3/bootloader.bin",
+          "offset": 0
+        },
+        {
+          "path": "c3/partition-table.bin",
+          "offset": 32768
+        },
+        {
+          "path": "c3/application.bin",
+          "offset": 65536
+        }
+      ]
+    }
+  ]
+}

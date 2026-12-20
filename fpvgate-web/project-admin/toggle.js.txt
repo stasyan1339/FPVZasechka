@@ -1,0 +1,29 @@
+const button = document.querySelector("#site-toggle");
+const status = document.querySelector("#site-status");
+const endpoint = "/api/" + button.dataset.project + "/site-state";
+
+async function setState(mode) {
+  const request = mode === undefined ? undefined : {
+    method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({mode}),
+  };
+  const response = await fetch(endpoint,request);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "Запрос не выполнен.");
+  const enabled = data.mode === "live";
+  status.textContent = enabled ? "Сайт включён" : "Сайт выключен";
+  status.dataset.state = enabled ? "live" : "off";
+  button.textContent = enabled ? "Выключить сайт" : "Включить сайт";
+  button.disabled = false;
+}
+
+button.onclick = async () => {
+  button.disabled = true;
+  try {
+    await setState(status.dataset.state === "live" ? "off" : "live");
+  } catch (error) {
+    status.textContent = error.message;
+    button.disabled = false;
+  }
+};
+
+setState().catch(error => { status.textContent = error.message; });

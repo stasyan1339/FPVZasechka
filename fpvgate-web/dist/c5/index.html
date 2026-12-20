@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<!-- FPVZasechka live dashboard. Published at https://c5mk.fpvgate.xyz from
+     this file (.github/workflows/dashboard.yml); it also works opened straight
+     from disk. Uses Web Serial on desktop or WebUSB on Android over HTTPS.
+     Everything runs in the
+     page: no server, nothing sent anywhere. Frame format: multipilot/src/frame.h;
+     console commands: `help` on the C5. -->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111317">
+<title>Сканер C5 — FPVZasechka</title>
+<meta name="description" content="Watch up to eight FPV video transmitters live in your browser with an ESP32-C5 receiver: RSSI per pilot, spectrum, waterfall and VTX check. Free, open source, no install.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="FPVZasechka">
+<meta property="og:title" content="Сканер C5 — FPVZasechka">
+<meta property="og:description" content="Watch up to eight FPV video transmitters live in your browser with an ESP32-C5 receiver: RSSI per pilot, spectrum, waterfall and VTX check. Free, open source, no install.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/mark.png?v=2" type="image/png">
+<style>
+  :root {
+    --bg: #111317; --panel: #191c21; --panel2: #1f232a; --line: #2a2f37; --line2: #353b45;
+    --text: #e8eaee; --soft: #b9bfc9; --muted: #8a919c; --accent: #3987e5; --accent-dim: #1d3a5c;
+    --ok: #3dbb7c; --warn: #d9a33a; --bad: #e05d5d;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--accent); }
+  button, select, input { font: inherit; font-size: 16px; color: var(--text); background: var(--panel2); border: 1px solid var(--line2);
+    border-radius: 10px; padding: 8px 12px; min-height: 44px; max-width: 100%; }
+  button { cursor: pointer; }
+  button:hover:not(:disabled) { border-color: #4a5260; background: #262b33; }
+  button:disabled, input:disabled, select:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.primary:hover:not(:disabled) { background: #4b95ec; }
+  button.on { background: var(--accent-dim); border-color: var(--accent); }
+  .btn-link { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; text-decoration: none; color: var(--text); border: 1px solid var(--line2); border-radius: 10px; padding: 8px 12px; font-size: 14px; }
+  .btn-link:hover { border-color: #4a5260; background: #262b33; }
+  input[type=number] { width: 72px; }
+
+  header.top { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    padding: 10px 18px; background: rgba(17,19,23,.94); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); }
+  .brand b { font-size: 17px; letter-spacing: .02em; }
+  .brand .sub { color: var(--muted); font-size: 13px; }
+  .conn { display: flex; align-items: center; gap: 8px; color: var(--soft); font-size: 13px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #555c66; flex: none; }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 0 3px rgba(61,187,124,.18); }
+  .dot.busy { background: var(--warn); }
+  .tag { font-size: 12px; color: var(--soft); border: 1px solid var(--line2); border-radius: 999px; padding: 1px 8px; }
+  .tag:empty { display: none; }
+  .spacer { flex: 1; }
+  .switch { display: inline-flex; align-items: center; gap: 7px; color: var(--soft); font-size: 13px; cursor: pointer; user-select: none; }
+  .switch input { appearance: none; width: 32px; height: 18px; border-radius: 9px; background: #3a414c; position: relative; padding: 0; border: 0; cursor: pointer; }
+  .switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #c9ced6; transition: left .12s; }
+  .switch input:checked { background: var(--accent); }
+  .switch input:checked::after { left: 16px; background: #fff; }
+
+  main { max-width: 1320px; margin: 0 auto; padding: 20px 24px 32px; display: grid; gap: 20px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px; min-width: 0; }
+  .ph { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .ph h2 { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--soft); }
+  .ph .sub { color: var(--muted); font-size: 12px; letter-spacing: .04em; text-transform: uppercase; }
+  .ph .tools { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .ph label { color: var(--muted); font-size: 12px; display: inline-flex; gap: 5px; align-items: center; }
+  .notice { border-radius: 8px; padding: 9px 12px; font-size: 13px; background: #2a2316; border: 1px solid #5a4823; color: #f1d9a3; }
+  .notice.err { background: #2c1717; border-color: #6a2a2a; color: #f4b9b9; }
+  .notice:empty { display: none; }
+
+  /* Getting started */
+  .intro { display: grid; grid-template-columns: 1.1fr .9fr; gap: 26px; padding: 26px 28px; }
+  .intro h1 { margin: 0 0 6px; font-size: 26px; }
+  .intro p.lead { margin: 0 0 18px; color: var(--soft); max-width: 60ch; }
+  .steps { list-style: none; margin: 0 0 20px; padding: 0; display: grid; gap: 12px; }
+  .steps li { display: grid; grid-template-columns: 30px 1fr; gap: 10px; }
+  .steps .n { width: 26px; height: 26px; border-radius: 50%; background: var(--accent-dim); color: #cfe3fb; display: grid; place-items: center; font-weight: 700; font-size: 13px; }
+  .steps b { display: block; }
+  .steps span { color: var(--muted); font-size: 13px; }
+  .intro .side { border-left: 1px solid var(--line); padding-left: 24px; color: var(--soft); font-size: 13px; }
+  .intro .side h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .intro .side ul { margin: 0 0 16px; padding-left: 18px; }
+  .intro .side li { margin-bottom: 5px; }
+  .big-connect { font-size: 15px; padding: 9px 22px; }
+  .intro .compat { margin: 12px 0 0; color: var(--soft); font-size: 13px; line-height: 1.6; }
+  .intro .compat small { display: block; color: var(--muted); font-size: inherit; }
+  .intro .feature-list { list-style: none; padding: 0; display: grid; gap: 14px; }
+  .intro .feature-list li { margin: 0; }
+  .intro .feature-list b { display: block; color: var(--text); margin-bottom: 3px; }
+  .intro .help { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 8px; }
+  .intro .help summary { cursor: pointer; min-height: 44px; padding: 10px 0; color: var(--soft); }
+  .intro .help ul { margin: 4px 0 14px; padding-left: 18px; color: var(--muted); font-size: 13px; }
+  .intro .help li { margin: 8px 0; }
+  .intro .privacy { color: var(--muted); margin: 18px 0 0; font-size: 13px; }
+  @media (max-width: 900px) { .intro { grid-template-columns: 1fr; } .intro .side { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 18px; } }
+
+  /* Channel cards */
+  /* auto-fit: eight cards share one row on a wide screen instead of leaving an empty slot */
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 10px; }
+  .card { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 11px 8px; min-width: 0; }
+  .card.hidden { opacity: .4; }
+  .card .top { display: flex; align-items: center; gap: 7px; }
+  .card .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+  .card .name { font-weight: 700; }
+  .card .top input { margin-left: auto; accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; }
+  .card .mhz { color: var(--muted); font-size: 12px; }
+  .card .val { font: 700 25px/1.15 var(--mono); margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .card .val small { font: 400 12px system-ui, sans-serif; color: var(--muted); margin-left: 3px; }
+  .card .bar { height: 5px; border-radius: 3px; background: #2b3039; margin: 6px 0 8px; overflow: hidden; }
+  .card .bar i { display: block; height: 100%; width: 0; border-radius: 3px; }
+  .card dl { display: grid; grid-template-columns: 1fr auto; gap: 1px 8px; margin: 0; font-size: 12px; }
+  .card dt { color: var(--muted); }
+  .card dd { margin: 0; text-align: right; font-family: var(--mono); color: var(--soft); white-space: nowrap; }
+  .card dt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .flags { min-height: 20px; margin-top: 5px; display: flex; gap: 4px; flex-wrap: wrap; }
+  .chip { font-size: 11px; border-radius: 999px; padding: 0 7px; border: 1px solid; }
+  .chip.bad { color: #f4b9b9; border-color: #6a2a2a; background: #2c1717; }
+  .chip.warn { color: #f1d9a3; border-color: #5a4823; background: #2a2316; }
+  .card canvas.spark { width: 100%; height: 34px; display: block; margin-top: 4px; background: transparent; }
+  .health { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  .health .stat b { font-family: var(--mono); font-weight: 600; color: var(--soft); margin-left: 5px; }
+  .health .stat.warn b { color: var(--warn); } .health .stat.bad b { color: var(--bad); }
+
+  .chartwrap { position: relative; }
+  canvas { width: 100%; display: block; }
+  #chart { height: 300px; } #wf { height: 340px; } #spec { height: 260px; }
+  .tip { position: absolute; pointer-events: none; background: #0c0e11; border: 1px solid var(--line2); border-radius: 6px; padding: 5px 8px;
+    display: none; white-space: nowrap; font-size: 12px; z-index: 2; }
+  .tip .sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 1100px) { .grid2 { grid-template-columns: 1fr; } }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 9px; }
+  .row label { color: var(--muted); font-size: 12px; display: inline-flex; gap: 6px; align-items: center; }
+  #log { white-space: pre-wrap; height: 230px; overflow: auto; background: #0c0e11; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px;
+    font: 12px/1.4 var(--mono); color: var(--soft); }
+  #log .me { color: #7db6f2; } #log .err { color: var(--bad); }
+  table.ir { border-collapse: collapse; margin-top: 8px; font-size: 12px; }
+  table.ir td, table.ir th { padding: 1px 12px 1px 0; text-align: right; font-family: var(--mono); }
+  table.ir th { color: var(--muted); font-weight: normal; font-family: inherit; }
+  .dim { color: var(--muted); }
+  body:not(.advanced) .adv { display: none !important; }
+  /* The VTX check: finding, result and power on the left, the channel grid on
+     the right, when there's room. */
+  @media (min-width: 1000px) {
+    #vtxMount.vx { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start;
+      grid-template-areas: "find grid" "notice grid" "result grid" "power grid" ". grid"; }
+    #vtxMount [data-k="find"] { grid-area: find; }
+    #vtxMount [data-k="notice"] { grid-area: notice; }
+    #vtxMount [data-k="result"] { grid-area: result; }
+    #vtxMount [data-k="gridbox"] { grid-area: grid; }
+    #vtxMount [data-k="power"] { grid-area: power; }
+  }
+  [hidden] { display: none !important; }
+
+  /* Channel editor */
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line2); border-radius: 12px; padding: 18px 20px; width: min(980px, 96vw); }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog h3 { margin: 0 0 4px; font-size: 17px; }
+  dialog p { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+  .ed-presets { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; align-items: center; }
+  .ed-presets span { color: var(--muted); font-size: 12px; margin-right: 2px; }
+  #edSvg { width: 100%; display: block; user-select: none; }
+  #edSvg .bandbtn { cursor: pointer; }
+  #edSvg .bandbtn:hover rect { stroke: #5a6270; }
+  #edSvg .ch { cursor: pointer; }
+  #edSvg .ch.off { cursor: not-allowed; }
+  .ed-foot { display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .ed-foot .count { color: var(--muted); font-size: 13px; margin-right: auto; }
+  footer { max-width: 1500px; margin: 0 auto; padding: 0 18px 26px; color: var(--muted); font-size: 12px; display: flex; gap: 16px; flex-wrap: wrap; }
+  footer a { color: var(--soft); }
+  /* Primary navigation and signal views stay compact; tools expand on demand. */
+  .app-nav { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .app-nav .current { border-color: var(--accent); background: var(--accent-dim); }
+  .app-nav .switch { margin-left: auto; min-height: 44px; }
+  .switch input { min-height: 0; }
+  .header-actions { display: flex; gap: 8px; margin-left: auto; flex-shrink: 0; }
+  main, #live, .intro > *, .ph > *, .tools, .row, .row label { min-width: 0; }
+  #live { display: flex; flex-direction: column; gap: 20px; }
+  #channelsSection { order: 0; } #spectrumSection { order: 1; } #historySection { order: 2; } #vtxSection { order: 3; }
+  #receiverTools { order: 4; } #captureSection { order: 5; }
+  body:not(.advanced) .card dl, body:not(.advanced) .health, body:not(.advanced) #btnLog { display: none; }
+  .card .flags { min-height: 0; }
+  .card .top input { min-height: 24px; width: 24px; height: 24px; }
+  .card-toggle { display: flex; align-items: center; justify-content: center; width: 44px; min-height: 44px; margin: -8px -8px -8px auto; cursor: pointer; }
+  .card-toggle input { margin: 0; }
+  .panel > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 12px; font-size: 16px; font-weight: 650; list-style: none; }
+  .panel > summary::after { content: "+"; margin-left: auto; font-size: 22px; color: var(--muted); }
+  .panel[open] > summary::after { content: "−"; }
+  .panel > summary::-webkit-details-marker { display: none; }
+  .panel > summary .sub { font-size: 13px; font-weight: 400; color: var(--muted); }
+  .panel[open] > summary { margin-bottom: 16px; }
+  .waterfall-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; border-top: 1px solid var(--line); margin: 16px 0 10px; padding-top: 14px; }
+  .waterfall-heading h3 { margin: 0; font-size: 14px; }
+  .waterfall-heading label { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+  .tool-link { margin-bottom: 12px; }
+  .row input:not([type=number]) { min-width: 0; }
+  #inPilots { width: min(100%, 320px); }
+  .chartwrap { min-width: 0; touch-action: pan-y; }
+  .tip { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .panel, details { scroll-margin-top: 110px; }
+  :focus-visible { outline: 2px solid #7db6f2; outline-offset: 3px; }
+  .ed-mobile { display: none; }
+  @media (max-width: 640px) {
+    header.top { gap: 8px; padding: max(10px, env(safe-area-inset-top)) 12px 10px; }
+    .brand .sub { display: none; }
+    header .conn { order: 3; width: 100%; flex-wrap: wrap; font-size: 12px; }
+    main { padding: 12px 12px calc(24px + env(safe-area-inset-bottom)); gap: 12px; }
+    .app-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 6px; }
+    .app-nav > .switch { margin-left: 0; min-width: 44px; justify-content: center; }
+    .advanced-label { display: none; }
+    .app-nav .btn-link, .app-nav button { font-size: 14px; padding: 8px; }
+    #live { gap: 12px; }
+    .panel { padding: 14px; border-radius: 14px; }
+    #spectrumSection { order: 0; } #channelsSection { order: 1; }
+    .ph { align-items: flex-start; gap: 8px; }
+    .ph .tools { margin-left: 0; width: 100%; gap: 8px; }
+    .ph .sub { text-transform: none; letter-spacing: 0; }
+    .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .card { padding: 10px; } .card .val { font-size: 23px; }
+    body:not(.advanced) .card .spark { display: none; }
+    #chart { height: 240px; } #wf { height: 280px; }
+    .intro { padding: 20px; gap: 20px; } .intro h1 { font-size: 25px; }
+    .intro .side { padding-top: 16px; }
+    .panel > summary .sub { display: none; }
+    .row label { flex-wrap: wrap; max-width: 100%; }
+    .row > input { width: 100%; }
+    #log { font-size: 11px; overflow-wrap: anywhere; }
+    #irTable { overflow-x: auto; }
+    .ed-foot > button { flex: 1; }
+    dialog { max-height: 90dvh; overflow-y: auto; padding: 16px; }
+    #edSvg { display: none; }
+    .ed-mobile { display: grid; gap: 12px; margin: 12px 0; }
+    .ed-mobile > label { display: grid; gap: 6px; color: var(--soft); }
+    .ed-channels { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .ed-channels button { min-height: 52px; text-align: left; }
+    .ed-foot { background: var(--panel); position: sticky; bottom: -16px; padding: 10px 0 16px; }
+    footer { padding: 0 12px 24px; gap: 12px; }
+  }
+</style>
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="brand.css">
+</head>
+<body class="diagnostic-page scanner-page">
+<header class="top">
+  <a class="wordmark" href="../"><img class="mark" src="../assets/mark.png?v=2" width="32" height="32" alt="">FPV<span>Zasechka</span></a>
+  <span class="diagnostic-label">Сканер C5</span>
+  <div class="conn"><span class="dot" id="dot"></span><span id="connText">Нет подключения</span><span class="tag" id="modeTag"></span><span class="tag" id="radioTag"></span></div>
+  <div class="header-actions"><button id="btnConnect" class="primary">Подключить</button>
+  <button id="btnDisconnect" hidden>Отключить</button></div>
+</header>
+
+<main>
+  <nav class="app-nav" aria-label="Инструменты C5">
+    <a class="btn-link current" href="./" aria-current="page">Сканер C5</a>
+    <a class="btn-link" href="timer/">Таймер кругов</a>
+    <button id="btnVtx">Проверить VTX в сканере</button>
+    <label class="switch" title="Scanner settings, console and raw captures"><input type="checkbox" id="advToggle" aria-label="Дополнительно"><span class="advanced-label">Дополнительно</span></label>
+  </nav>
+  <div class="notice" id="notice"></div>
+
+  <section class="panel intro" id="intro">
+    <div>
+      <h1>Сканер C5</h1>
+      <p class="lead">Спектр 5,8 ГГц, водопад и история RSSI до восьми пилотов.</p>
+      <ol class="steps">
+        <li><span class="n">1</span><div><b>Подготовь C5</b><span>Установи <a href="../tools#install">прошивку C5</a>. Для самостоятельной работы сканера отсоедини UART C3 и перезапусти C5.</span></div></li>
+        <li><span class="n">2</span><div><b>Подключись по USB</b><span>Используй кабель с передачей данных. Закрой приложения и вкладки, занявшие порт.</span></div></li>
+        <li><span class="n">3</span><div><b>Выбери каналы</b><span>После подключения укажи частоты пилотов через «Изменить каналы».</span></div></li>
+      </ol>
+      <button class="primary big-connect" id="btnConnect2">Подключить C5</button>
+      <p class="compat">Chrome или Edge на компьютере, Chrome на Android.</p>
+      <div class="notice err" id="noSerial" hidden></div>
+    </div>
+    <div class="side">
+      <h3>Диагностика</h3>
+      <ul class="feature-list">
+        <li><b>Водопад</b>Показывает, как сигнал меняется со временем. Свежие измерения вверху.</li>
+        <li><b>Проверка VTX</b>Определяет канал и сравнивает сигнал с сохранённым образцом.</li>
+        <li><b>Дополнительно</b>Настройки сканера, консоль и запись данных.</li>
+      </ul>
+      <p class="compat">RSSI помогает сравнить сигнал на каналах. Для измерения мощности в мВт нужен калиброванный прибор.</p>
+    </div>
+  </section>
+
+  <section class="panel about" id="about">
+    <h2>Если C5 не виден</h2>
+    <p>Проверь кабель и разрешение браузера на доступ к USB. C5 может отображаться как USB JTAG/Serial.</p>
+    <p><a href="../guide">Руководство по подключению</a></p>
+  </section>
+
+  <div id="live" hidden>
+    <section class="panel" id="channelsSection">
+      <div class="ph">
+        <h2>Каналы</h2><span class="sub" id="chanSub"></span>
+        <div class="tools">
+          <button id="btnEdit" class="needs" title="Choose which channels the C5 scans">Изменить каналы</button>
+          <button id="btnAll" title="Show every channel on the charts">Все</button>
+          <button id="btnNone" title="Hide every channel from the charts">Скрыть все</button>
+          <button id="btnLog" title="Save this session's log: connection events, commands and replies, and the link's health every second">Скачать лог</button>
+        </div>
+      </div>
+      <div class="cards" id="cards"></div>
+      <div class="health">
+        <span class="stat" id="stRate">readings/s per pilot<b>-</b></span>
+        <span class="stat" id="stCycle">cycle ms<b>-</b></span>
+        <span class="stat" id="stGap">longest gap ms<b>-</b></span>
+        <span class="stat" id="stGain">gain<b>-</b></span>
+        <span class="stat" id="stSeq">records lost<b>0</b></span>
+        <span class="stat" id="stCrc">CRC errors<b>0</b></span>
+        <span class="stat" id="stDrops">dropped on C5<b>0</b></span>
+      </div>
+    </section>
+
+    <details class="panel" id="vtxSection">
+      <summary>Проверка VTX<span class="sub" id="vtxSub">канал, частота и уровень</span></summary>
+      <a class="btn-link tool-link" href="vtx/">Открыть отдельную страницу проверки</a>
+      <div id="vtxMount"></div>
+    </details>
+
+    <details class="panel" id="historySection">
+      <summary>История RSSI<span class="sub">Изменение сигнала по пилотам</span></summary>
+      <div class="ph">
+        <div class="tools">
+          <label>Сигнал <select id="selSeries"><option value="filt">Сглаженный</option><option value="raw">Исходный</option><option value="both">Оба</option></select></label>
+          <label>Масштаб <select id="selY"><option value="fixed">Фиксированный</option><option value="auto">Авто</option></select></label>
+          <button id="btnFloor" title="Store the current levels as each channel's floor; the cards then show the rise above it">Запомнить фон</button>
+          <button id="btnRec" title="Record every reading to a CSV file">Записать CSV</button>
+          <span id="recInfo" class="dim"></span>
+        </div>
+      </div>
+      <div class="chartwrap"><canvas id="chart"></canvas><div class="tip" id="tip"></div></div>
+    </details>
+
+    <section class="panel" id="spectrumSection">
+      <div class="ph"><h2>Живой спектр</h2><span class="sub">Сигнал на каналах пилотов</span></div>
+      <div id="spectrumMount"><p class="dim">Загрузка спектра…</p></div>
+      <div class="waterfall-heading"><h3>Водопад</h3>
+        <label>История <select id="selWindow"><option value="5">5 s</option><option value="10" selected>10 s</option><option value="30">30 s</option><option value="60">60 s</option></select></label>
+        <button id="btnPause">Пауза</button></div>
+      <div class="chartwrap"><canvas id="wf"></canvas><div class="tip" id="wfTip"></div></div>
+      <p class="dim" id="waterfallHelp">Свежие измерения вверху. Нажми на канал, чтобы посмотреть уровень.</p>
+    </section>
+
+    <div class="grid2 adv" id="receiverTools">
+      <section class="panel">
+        <div class="ph"><h2>Настройки сканера</h2><span class="sub">до перезапуска C5</span></div>
+        <div class="row">
+          <label>Gain <input type="number" id="inGain" min="0" max="89" value="30" class="needs"></label>
+          <label>Settle µs <input type="number" id="inSettle" min="0" max="5000" value="100" class="needs"></label>
+          <label>Samples <select id="selN" class="needs"><option>512</option><option>1024</option><option selected>2048</option><option>4096</option></select></label>
+          <label>Smoothing α <input type="number" id="inAlpha" min="0.01" max="1" step="0.05" value="0.3" class="needs"></label>
+          <label>Bandwidth <select id="selBw" class="needs"><option value="1">Wide</option><option value="0">Narrow</option></select></label>
+          <button id="btnApply" class="needs">Применить</button>
+        </div>
+        <div class="row">
+          <button id="btnScan" class="needs">Stop scanning</button>
+          <button class="needs cmd" data-cmd="status">status</button>
+          <button class="needs cmd" data-cmd="timer">timer</button>
+          <button class="needs cmd" data-cmd="cmp 100">cmp 100</button>
+          <button class="needs cmd" data-cmd="regs">regs</button>
+          <button class="needs cmd" data-cmd="help">help</button>
+        </div>
+        <div class="row">
+          <label>Channel list <input id="inPilots" size="34" placeholder="MHz, comma separated: 5658,5695,5732" class="needs"></label>
+          <button id="btnPilots" class="needs">Set</button>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="ph"><h2 id="logs">Логи C5</h2><div class="tools"><button id="btnClear">Очистить</button></div></div>
+        <div id="log"></div>
+        <div class="row" style="margin:8px 0 0">
+          <input id="inCmd" style="flex:1" placeholder="Command, e.g. help" class="needs">
+          <button id="btnSend" class="needs">Отправить</button>
+        </div>
+      </section>
+    </div>
+
+    <section class="panel adv" id="captureSection">
+      <div class="ph"><h2>Запись исходных данных</h2><span class="sub">x = RF offset from the LO, inversion corrected</span>
+        <div class="tools">
+          <label>LO MHz <input type="number" id="inLo" value="5870" min="5100" max="5950" class="needs"></label>
+          <label>Samples <select id="selCapN" class="needs"><option>2048</option><option selected>4096</option><option>8192</option></select></label>
+          <button id="btnCapture" class="needs">Capture</button>
+          <button id="btnCapPilot" class="needs" title="LO 10 MHz below the first visible channel">LO = channel − 10</button>
+        </div>
+      </div>
+      <div id="capInfo" class="dim" style="font-size:12px;margin-bottom:6px"></div>
+      <div class="chartwrap"><canvas id="spec"></canvas><div class="tip" id="specTip"></div></div>
+      <div id="irTable"></div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <span>FPVZasechka · данные остаются в браузере</span>
+  <a href="timer/">Таймер кругов</a>
+  <a href="vtx/">Проверка VTX</a>
+  <a href="../" target="_blank" rel="noopener">FPVZasechka</a>
+
+  <a href="../tools#install" target="_blank" rel="noopener">Flash firmware</a>
+</footer>
+
+<dialog id="editor">
+  <h3>Channels to scan</h3>
+  <p>Pick up to eight. Click a band name to take all of its channels. The C5 tunes 5180–5917&nbsp;MHz, so E7 and E8 are out of reach.</p>
+  <div class="ed-presets"><span>Presets</span>
+    <button data-preset="5658,5695,5732,5769,5806,5843,5880,5917">Raceband</button>
+    <button data-preset="5658,5695,5760,5800,5880,5917">IMD6</button>
+    <button data-preset="5658,5732,5843,5917">4 pilots (R1 R3 R6 R8)</button>
+  </div>
+  <svg id="edSvg"></svg>
+  <div class="ed-mobile">
+    <label>Band <select id="edBand"><option value="R">Raceband</option><option value="F">Fatshark</option><option value="A">Boscam A</option><option value="B">Boscam B</option><option value="E">Boscam E</option><option value="L">Lowband</option></select></label>
+    <div class="ed-channels" id="edChannels"></div>
+  </div>
+  <div class="ed-foot">
+    <span class="count" id="edCount"></span>
+    <label class="dim" style="font-size:12px">Add MHz <input type="number" id="edCustom" min="5180" max="5917" style="width:80px"></label>
+    <button id="edAdd">Add</button>
+    <button id="edClear">Очистить</button>
+    <button id="edCancel">Cancel</button>
+    <button id="edOk" class="primary">Scan these</button>
+  </div>
+</dialog>
+
+<script src="./dashboard.js"></script>
+</body>
+</html>

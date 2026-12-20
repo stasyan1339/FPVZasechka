@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="FPVZasechka — автономный хронометраж для FPV-гонок. Прошивка ESP32-C3 и ESP32-C5 SuperMini, калибровка RSSI и диагностика 5,8 ГГц.">
+  <meta name="theme-color" content="#101311">
+  <meta property="og:title" content="FPVZasechka — хронометраж для FPV-гонок">
+  <meta property="og:description" content="Две платы SuperMini, локальная веб-панель, до восьми пилотов.">
+  <meta property="og:image" content="./assets/race-gate.png">
+  <link rel="icon" href="./assets/mark.png?v=2" type="image/png">
+  <link rel="stylesheet" href="./site.css">
+  <script type="module" src="./demo.js"></script>
+  <title>FPVZasechka — хронометраж для FPV-гонок</title>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell header-layout">
+      <a class="wordmark" href="./" aria-current="page"><img class="mark" src="./assets/mark.png?v=2" width="32" height="32" alt="">FPV<span>Zasechka</span></a>
+      <nav class="desktop-nav" aria-label="Основное меню"><a href="#features">Возможности</a><a href="./channels">Подбор канала</a><a href="./changelog">Версии</a><a href="./guide">Документация</a></nav>
+      <details class="mobile-menu"><summary>Меню</summary><nav aria-label="Основное меню"><a href="#features">Возможности</a><a href="./channels">Подбор канала</a><a href="./changelog">Версии</a><a href="./guide">Документация</a></nav></details>
+      <a class="button primary compact" href="./tools#install">Прошить платы</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="main-title">
+      <div class="shell hero-body">
+        <div class="hero-copy"><h1 id="main-title">Засечка для FPV-гонок</h1>
+        <p>Две платы SuperMini и телефон. ESP32-C5 измеряет RSSI, ESP32-C3 считает круги и сохраняет результаты гонок и тренировок.</p>
+        <div class="actions">
+          <a class="button primary" href="./tools#install">Прошить платы</a>
+          <a class="button outline light" href="./guide">Как подключить</a>
+        </div></div>
+        <figure class="hero-preview">
+          <figcaption>Пример пролёта <span>R1 · 5658 МГц</span></figcaption>
+          <canvas id="rssi-preview" width="420" height="130" role="img" aria-label="Пик RSSI на отметке пролёта"></canvas>
+        </figure>
+      </div>
+    </section>
+
+    <div class="fact-band">
+      <dl class="shell facts">
+        <div><dt>До 8</dt><dd>пилотов одновременно</dd></div>
+        <div><dt>5,8 ГГц</dt><dd>аналог и 20 каналов HDZero</dd></div>
+        <div><dt>24</dt><dd>гонки или тренировки в памяти</dd></div>
+      </dl>
+    </div>
+
+    <section class="shell section" id="features" aria-labelledby="features-title">
+      <div class="section-heading">
+        <h2 id="features-title">Засечка по RSSI</h2>
+        <p>ESP32-C5 следит за сигналом видеопередатчика. ESP32-C3 фиксирует пролёты и открывает панель таймера по своей сети Wi-Fi.</p>
+      </div>
+      <div class="feature-layout">
+        <div class="demo">
+          <div class="demo-head">
+            <div><h3>График RSSI</h3><span class="muted small">Пример пролёта</span></div>
+            <div class="demo-pilots" aria-label="Демонстрационный пилот">
+              <button type="button" class="demo-tab" data-pilot="0" aria-pressed="true">Пилот 1</button>
+              <button type="button" class="demo-tab" data-pilot="1" aria-pressed="false">Пилот 2</button>
+            </div>
+          </div>
+          <canvas id="rssi-demo" width="660" height="270" role="img" aria-label="Пример RSSI с порогами входа и выхода"></canvas>
+          <div class="demo-foot"><span id="demo-channel">R1 · 5658 МГц</span><span id="demo-threshold">Вход 72 · Выход 58</span></div>
+        </div>
+        <div class="feature-list">
+          <article><h3>Пороги для каждого пилота</h3><p>Замерь фон, сделай несколько контрольных пролётов и примени предложенные пороги. Их можно скорректировать прямо на графике.</p></article>
+          <article><h3>Таймер на самой плате</h3><p>Настрой длительность гонки или тренировки, минимальный круг и лимит кругов. C3 сохраняет результат после финиша даже с закрытой вкладкой.</p></article>
+          <article><h3>Разбор результатов</h3><p>Дай название гонке или тренировке, добавь заметку, сравни время кругов на графике или выгрузи CSV.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="shell section" id="race-video">
+      <a class="button secondary" href="./guide#race-video">Посмотреть засечку в работе</a>
+    </section>
+
+    <section class="shell section setup-band" id="install" aria-labelledby="setup-title">
+      <div class="section-heading">
+        <h2 id="setup-title">Первая тренировка</h2>
+        <p>Для прошивки нужен компьютер с Chrome или Edge и кабель USB с передачей данных.</p>
+      </div>
+      <div class="setup-steps">
+        <article><span class="step">01</span><h3>Прошей платы</h3><p>Выбери образ для C3 и для C5 SuperMini. Загрузчик и файлы обновления доступны в прошивальщике.</p></article>
+        <article><span class="step">02</span><h3>Соедини UART</h3><p>Соедини GPIO4 с GPIO4, GPIO5 с GPIO5 и общую землю. На C5 должны быть исправны GPIO4 и GPIO5.</p></article>
+        <article><span class="step">03</span><h3>Открой панель</h3><p>Подключись к <strong>FPVZasechka-C3</strong> и открой <a href="http://192.168.4.1/">192.168.4.1</a>. Выбери каналы и сделай контрольные пролёты.</p></article>
+      </div>
+      <div class="actions"><a class="button primary" href="./tools#install">Перейти к прошивке</a><a class="button outline" href="./guide">Открыть руководство</a></div>
+    </section>
+
+    <section class="shell section tool-strip" aria-labelledby="diagnostic-title">
+      <h2 id="diagnostic-title">Диагностика на столе</h2>
+      <div class="tool-links">
+        <a href="./c5/"><strong>Сканер C5</strong><span>Спектр, водопад и консоль по USB</span></a>
+        <a href="./c5/vtx/"><strong>Проверка VTX</strong><span>Частота и относительный уровень сигнала</span></a>
+        <a href="./tools#serial"><strong>Serial C3</strong><span>Загрузочные и рабочие логи</span></a>
+      </div>
+    </section>
+    <section class="shell section related-projects" aria-labelledby="projects-title">
+      <h2 id="projects-title">Другие мои проекты</h2>
+      <div class="boards">
+        <a class="card project-card" href="https://hdzero.fpvs.workers.dev/">
+          <strong>HDZero</strong><span>Кастомная прошивка для очков и шлема HDZero</span><span class="project-arrow" aria-hidden="true">↗</span>
+        </a>
+        <a class="card project-card" href="https://vifly.fpvs.workers.dev/">
+          <strong>VIFLY WhoopStor</strong><span>Кастомная прошивка для зарядки WhoopStor</span><span class="project-arrow" aria-hidden="true">↗</span>
+        </a>
+        <a class="card project-card" href="https://pvisual.fpvs.workers.dev/"><strong>PhoneVisual</strong><span>Видео с FPV-приёмника через USB</span><span class="project-arrow" aria-hidden="true">↗</span></a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="shell site-footer">
+    <a class="wordmark" href="./"><img class="mark" src="./assets/mark.png?v=2" width="27" height="27" alt="">FPV<span>Zasechka</span></a>
+    <nav aria-label="Ссылки сайта"><a href="./guide">Руководство</a><a href="./tools">Прошивка</a></nav>
+  </footer>
+</body>
+</html>

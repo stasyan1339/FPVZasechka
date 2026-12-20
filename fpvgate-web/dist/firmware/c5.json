@@ -1,0 +1,29 @@
+{
+  "name": "FPVZasechka ESP32-C5 SuperMini",
+  "version": "1.2.5-zasechka+c5supermini",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32-C5",
+      "improv": false,
+      "parts": [
+        {
+          "path": "c5/bootloader.bin",
+          "offset": 8192
+        },
+        {
+          "path": "c5/partition-table.bin",
+          "offset": 32768
+        },
+        {
+          "path": "c5/ota_data_initial.bin",
+          "offset": 61440
+        },
+        {
+          "path": "c5/application.bin",
+          "offset": 131072
+        }
+      ]
+    }
+  ]
+}
