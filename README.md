@@ -9,6 +9,14 @@
 - История до 48 результатов при актуальной таблице разделов C3, экспорт CSV и публикация результатов тренировок.
 - Интеграция с [PhoneVisual](https://github.com/stasyan1339/PhoneVisual) для таймера и результатов поверх видео.
 
+## Как выглядит засечка
+
+| Готовое устройство | Засечка во время полёта |
+| --- | --- |
+| [![Засечка C3 и C5 в собранном корпусе](fpvgate-web/dist/assets/enclosure/assembled-1.webp)](fpvgate-web/dist/assets/enclosure/assembled-1.webp) | [![Кадр из демонстрации засечки с таймером и результатами](fpvgate-web/dist/assets/demo/race-1214.png)](https://zasechka.fpvs.workers.dev/guide#race-video) |
+
+Фото устройства обработано с помощью ИИ. По правому изображению открывается видео работы засечки.
+
 ## Подключение
 
 | ESP32-C3 SuperMini | ESP32-C5 SuperMini |
