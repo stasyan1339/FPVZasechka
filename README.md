@@ -1,5 +1,7 @@
 # FPVZasechka
 
+**Сайт:** [zasechka.fpvs.workers.dev](https://zasechka.fpvs.workers.dev/)
+
 Автономная засечка для FPV-гонок и тренировок. ESP32-C5 SuperMini измеряет RSSI видеопередатчиков, а ESP32-C3 SuperMini ведёт хронометраж, хранит результаты и раздаёт веб-панель по Wi-Fi.
 
 - До восьми пилотов, калибровка RSSI и минимальное время круга.
