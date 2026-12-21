@@ -5,7 +5,7 @@
 - До восьми пилотов, калибровка RSSI и минимальное время круга.
 - Четыре формата гонки, звуковой отсчёт и судейская правка кругов и холшота.
 - История до 48 результатов при актуальной таблице разделов C3, экспорт CSV и публикация результатов тренировок.
-- Интеграция с [PhoneVisual](https://pvisual.fpvs.workers.dev/) для таймера и результатов поверх видео.
+- Интеграция с [PhoneVisual](https://github.com/stasyan1339/PhoneVisual) для таймера и результатов поверх видео.
 
 ## Подключение
 
@@ -28,14 +28,7 @@
 | [hardware/enclosure](hardware/enclosure) | Модели корпуса и материалы для печати |
 | [licenses](licenses) | Лицензии компонентов и указание авторства |
 
-## Сборка прошивок
-
-Потребуется PlatformIO Core. Версии платформ ESP-IDF указаны в файлах `platformio.ini`.
-
-```powershell
-pio run -d firmware/C3SuperMini -e c3supermini
-pio run -d firmware/C5MK/multipilot -e c5supermini
-```
+## Корпус
 
 [Комплектные STL для корпуса под M3×19](fpvgate-web/dist/assets/enclosure) совпадают с файлами на сайте. [Материалы прототипа корпуса](hardware/enclosure/README.md) описывают отдельную конструкцию.
 
